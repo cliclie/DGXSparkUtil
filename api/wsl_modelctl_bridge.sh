@@ -53,6 +53,7 @@ _mc_engine_of() {
         swift40)                      printf 'tabbyapi' ;;
         strataq3)                     printf 'strata' ;;
         clef)                         printf 'llamacpp' ;;   # llama-server（decision 専用・vllm.py の _clef_metrics 経路）
+        basaltfn|basalt27b)           printf 'basalt' ;;     # basalt 0.5.7（/metrics は JSON・vllm.py の _basalt_metrics 経路）
         *)                            printf 'unknown' ;;
     esac
 }
@@ -147,6 +148,13 @@ case "$cmd" in
         printf 'config_json\t%s\n' "$cfg"
         printf 'model_name\t%s\n' "$(_mc_strata_id "$mode")"
     fi
+    # basalt も同じ（1 モード 1 config・models[0].alias が API の model id）
+    case "$mode" in
+        basalt*)
+            printf 'config_json\t%s\n' "$(_mc_basalt_cfg_of "$mode")"
+            printf 'model_name\t%s\n' "$(_mc_basalt_id "$mode")"
+            ;;
+    esac
     ;;
 
   *)

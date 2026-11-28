@@ -1190,6 +1190,8 @@ def _tabbyapi_metrics(
 # - llama.cpp (clef) : --metrics 有効。_clef_metrics が llamacpp: 系列をマッピングする
 #                      （decision モデル・生成統計は出ない）。
 # - TabbyAPI         : ログファイル末尾を _tabbyapi_metrics に渡す (既存パーサを流用)。
+# - basalt           : /metrics が Prometheus ではなく **JSON**。_basalt_metrics が
+#                      live / requests / hardware を vLLM と同じ構造にマップする。
 
 _STRATA_DONE_RE = re.compile(
     r"\[strata\] done: ([\d,]+) tokens in ([\d.]+) s \(([\d.]+) tok/s\)"
@@ -1256,6 +1258,68 @@ def _strata_metrics(base: str, log_text: str) -> dict:
     return m
 
 
+def _basalt_metrics(base: str) -> dict:
+    """basalt のメトリクス: /metrics (JSON) を vLLM と同じ構造にマップする。
+
+    basalt 0.5.7 の /metrics は Prometheus ではなく JSON を返す (2026-11-28 実測):
+      {"engine":   {"model","version","quant","kv","spec","drafter",
+                    "gpu_weight_bytes","host_weight_bytes","expert_total",...},
+       "live":     {"state","load","queued","slots":{"total","active","queue_depth"},
+                    "prompt_tokens","generated","elapsed_s","tok_s","phase",
+                    "prefill_tok_s_mean",...},
+       "requests": [{"id","prompt_tokens","output_tokens","prompt_ms","decode_tok_s",
+                     "ttft_s","duration_s","hit_rate","pcie_share","reused",
+                     "drafts_offered","drafts_accepted","draft_len","finish"}, ...],
+       "totals":   {"requests","prompt","reused","written","prompt_ms","decode_ms",...},
+       "hardware": {"gpus":[{"util","mem_used","mem_total","temp","power",
+                             "expert_slots","pcie_rx_mb",...}],
+                    "cpu","ram_used","ram_total"}}
+    稼働中は live (瞬時値)、アイドル時は requests の最終エントリ (確定値) を使う。
+    KV キャッシュ使用率は公開されていないので、代わりに expert cache hit 率を
+    代替指標として出す (Strata の expert_cache_hit_pct と同じ扱い)。
+    """
+    raw = _http_get(f"{base}/metrics", timeout=5)
+    try:
+        d = json.loads(raw) if raw else {}
+    except ValueError:
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    live = d.get("live") or {}
+    slots = live.get("slots") or {}
+    reqs = d.get("requests") or []
+    last = reqs[-1] if reqs and isinstance(reqs[-1], dict) else {}
+
+    running = slots.get("active")
+    if running is None:
+        running = 0 if live.get("state") in (None, "idle") else 1
+    m = {
+        "requests_running": running,
+        "requests_waiting": slots.get("queue_depth") or 0,
+        "kv_cache_usage_pct": None,
+        "e2e_latency_s": last.get("duration_s"),
+        "ttft_s": last.get("ttft_s"),
+    }
+    gen = live.get("tok_s")
+    if gen is None:
+        gen = last.get("decode_tok_s")
+    m["generation_tokens_per_s"] = gen
+    pre = live.get("prefill_tok_s_mean")
+    if pre is None:
+        p_ms = last.get("prompt_ms")
+        p_tok = last.get("prompt_tokens")
+        if p_ms and p_tok:
+            pre = p_tok / (p_ms / 1000.0)
+    m["prompt_tokens_per_s"] = pre
+    hit = last.get("hit_rate")
+    if isinstance(hit, (int, float)):
+        m["expert_cache_hit_pct"] = round(hit * 100.0, 1)
+    offered, accepted = last.get("drafts_offered"), last.get("drafts_accepted")
+    if offered:
+        m["spec_accept_rate_pct"] = (accepted or 0) / offered * 100.0
+    return m
+
+
 def _llamacpp_log_metrics(base: str, log_text: str) -> dict:
     """llama.cpp (--metrics 未有効) のログ解析: print_timing から算出する。
 
@@ -1308,6 +1372,10 @@ def _modelctl_metrics(profile: str, info: dict, base: str) -> dict:
         _reset_token_state()
         _reset_tabby_state()
         return _strata_metrics(base, modelctl.read_log_text(log_path, 200))
+    if engine == "basalt":
+        _reset_token_state()
+        _reset_tabby_state()
+        return _basalt_metrics(base)
     if engine == "llamacpp":
         _reset_token_state()
         _reset_tabby_state()
@@ -2146,6 +2214,27 @@ CLINE_MODEL_TABLE = {
         "max_output_recommended": 8192,
         "max_output_max": 32768,
         "temperature": 0.7,
+    },
+    # --- basalt 0.5.7（WSL modelctl・2026-11-28 追加）-------------------------
+    # 2 モードは独立プロセス・独立ポート（basaltfn 8093 / basalt27b 8094）。
+    # 画像は両モード対応（/health の images: true、/v1/models の input_modalities に
+    # image、起動ログ vision=gpu0 を実測）。動画は FFmpeg ライブラリ欠如で off。
+    # temperature 1.0 / top_p 0.95 / top_k 20 は pack の既定（起動ログで実測）。
+    # context は config の models[0].max-context を model-ctl.sh が返すため
+    # context_max はフォールバック値。
+    "basaltfn": {
+        "images": True,
+        "context_max": 262144,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,
+    },
+    "basalt27b": {
+        "images": True,
+        "context_max": 262144,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,
     },
 }
 
