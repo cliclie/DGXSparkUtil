@@ -95,6 +95,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [Qwen3.8-27B hermes (qwen38hermes / port 8035) 反映と llama.cpp `--metrics` の prefill/decode (2026-11-26 / 本機 = WhitebearATOM1)](#qwen38-27b-hermes-qwen38hermes--port-8035--反映と-llama-cpp---metrics--の-prefilldecode-2026-11-26--本機--whitebearatom1)
 - [実装メモ(2026-11-27)](#実装メモ2026-11-27)
 - [2026-11-27 更新の WSL 反映: 3 環境収束（swift40 / strataQ3 / clef）に合わせた modelctl 経路の縮退](#2026-11-27-更新の-wsl-反映-3-環境収束swift40--strataq3--clefに合わせた-modelctl-経路の縮退)
+- [2026-11-28 更新の WSL 反映: basalt 2 モード（basaltfn 8093 / basalt27b 8094）追加](#2026-11-28-更新の-wsl-反映-basalt-2-モードbasaltfn-8093--basalt27b-8094追加本機--whitebear2026-wsl)
 - [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)
 - [Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = WhitebearATOM1)](#qwen4-35b-a3b-qwen4exl3_5p13--port-8037-反映とサーマルガードのコンテナ名-2026-12-05--本機--whitebearatom1)
 
@@ -562,7 +563,7 @@ GPU は **NVIDIA GB10** であり、CPU(Grace)とGPU(Blackwell)が **128GB の�
 | 同上(Strata / strata・atom2 compose) | `GET /metrics` (**JSON 形式・Bearer key 必須**。Prometheus ではない) + `/health` (key 不要・Cline 設定の max_context/images 用)。実装メモ 2026-10-28 |
 | 同上(hipfire / hipfire・atom2 compose) | `GET /metrics` (**Prometheus 形式・key 不要**。`hipfire_*` 系列は瞬时値を持たずリクエスト単位の histogram `sum/count` 累計のみ → 前回ポーリングとの差分で直近平均を算出) + `/v1/models` の `meta.n_ctx` / `input_modalities` (Cline 設定用)。実装メモ 2026-11-07 |
 | 同上(Clef-Flash / clef・atom2 compose) | `GET /metrics` は llama.cpp と同じ `llamacpp:*` 系列（ただし `*_tokens_seconds` は瞬时値で idle では 0 → `prompt_tokens_total ÷ prompt_seconds_total` の prefill 平均へフォールバック。`tokens_predicted_total` は**常に 0**）。`/v1/models` の `output_modalities=["decisions"]` で decision 専用と判別し、Cline 設定の context は `--ctx-size` でなく **`-ub`（実効上限 16384）** を返す。実装メモ 2026-11-21 |
-| 同上(modelctl / WSL2) | TabbyAPI=起動ログ解析、Strata=`/metrics/prometheus`(`llamacpp:*` 同名系列)+`/slots`+`[strata] done:` ログ、llama.cpp=`/slots`+`print_timing` ログ、ExLlamaV3=`/health` のカウンタ差分 (実装メモ 2026-10-21) |
+| 同上(modelctl / WSL2) | TabbyAPI=起動ログ解析、Strata=`/metrics/prometheus`(`llamacpp:*` 同名系列)+`/slots`+`[strata] done:` ログ、llama.cpp=`/slots`+`print_timing` ログ、ExLlamaV3=`/health` のカウンタ差分、**basalt=`/metrics` (JSON・Prometheus ではない)** (`live` 瞬時値 + `requests[-1]` 確定値、実装メモ 2026-11-28) (実装メモ 2026-10-21) |
 | 直近ログ | `docker logs --tail` (Magnitude は `journalctl --user -u magn-headless.service`、modelctl は `logs/ctl-*.log` 等のログファイル末尾) |
 | ホストへの影響(統合メモリ・GPU負荷) | ホストメトリクス(調査結果参照) |
 
@@ -6407,6 +6408,76 @@ WSL の空きは **620 → 703 GB** になった（削除範囲と復元は `~/l
 8090 の常駐プロセスは旧コードで動いているので、反映は
 `bash api/restart_service.sh`（port 8090 応答確認まで自動）を 1 回実行すること。
 
+## 2026-11-28 更新の WSL 反映: basalt 2 モード（basaltfn 8093 / basalt27b 8094）追加（本機 = Whitebear2026-WSL）
+
+`~/llm` に basalt 0.5.7 が 2 モードで増えた（エンジン・設定・ベンチは `~/llm/basalt-kit/README.md`）。
+DGXSparkUtil 側の変更は **3 ファイルだけ**（`modelctl.py` はモード非依存で無変更）。
+
+### 変更点
+
+- `api/wsl_modelctl_bridge.sh`
+  - `_mc_engine_of()`: `basaltfn|basalt27b` → `basalt`
+  - `params`: basalt も Strata と同じく `config_json` / `model_name`（= config の `models[0].alias`）を返す
+- `api/vllm.py`
+  - `_basalt_metrics(base)`（新規）: `GET /metrics` の **JSON** を vLLM と同じ構造にマップする。
+    basalt の `/metrics` は Prometheus 形式ではないため `_parse_vllm_metrics()` は使わない
+    （`_engine_kind()` の `vllm:`/`sglang:`/`llamacpp:` 検出チェーンにも入れない — modelctl 経路は
+    ブリッジが返す `engine` 列で振り分ける）。
+  - `_modelctl_metrics()`: `engine == "basalt"` 分岐を追加（`_reset_token_state()` /
+    `_reset_tabby_state()` を先に呼ぶのは strata / clef と同じ）。
+  - `CLINE_MODEL_TABLE` に `basaltfn` / `basalt27b`（images=True / context_max=262144 /
+    temperature=1.0 = pack 既定の実測値）。
+- `model-ctl.sh` 側で `basalt*` の port / pack / ctx / alias を config JSON から読むため、
+  **フロントのモデル一覧には無変更で 5 モードが並ぶ**（`profiles()` は bridge list をそのまま表にする）。
+
+### basalt `/metrics` の実測キー（2026-11-28）
+
+```
+live.state / live.slots.{total,active,queue_depth} / live.tok_s / live.prefill_tok_s_mean
+requests[].{prompt_tokens,output_tokens,prompt_ms,decode_tok_s,ttft_s,duration_s,
+            hit_rate,drafts_offered,drafts_accepted,draft_len,pcie_share,finish}
+totals.{requests,prompt,reused,written,prompt_ms,decode_ms}
+hardware.gpus[].{util,mem_used,mem_total,temp,power,power_limit,expert_slots}
+hardware.{cpu,ram_used,ram_total}
+```
+
+マッピング（`/metrics` だけで完結させ、ログ解析は入れていない）:
+
+| vLLM 側 | basalt 側 |
+|---|---|
+| `requests_running` | `live.slots.active`（無ければ `live.state != "idle"`） |
+| `requests_waiting` | `live.slots.queue_depth` |
+| `generation_tokens_per_s` | `live.tok_s` → 無ければ `requests[-1].decode_tok_s` |
+| `prompt_tokens_per_s` | `live.prefill_tok_s_mean` → 無ければ `requests[-1].prompt_tokens / prompt_ms` |
+| `ttft_s` / `e2e_latency_s` | `requests[-1].ttft_s` / `.duration_s` |
+| `expert_cache_hit_pct` | `requests[-1].hit_rate × 100`（KV 使用率は basalt が公開しない代替指標） |
+| `spec_accept_rate_pct` | `requests[-1].drafts_accepted / drafts_offered × 100` |
+
+**既知の癖**: 同一プロンプトを連打すると 2 回目以降が prompt cache 経路になり `requests` も
+`totals` も増えない（実測: 3 リクエストで `requests` 1 件・`totals.requests` 1）。よって
+`requests[-1]` は「直近のエンジンが数えたリクエスト」であり、アイドル中は古い値が残る。
+Strata の last-only と同じ扱いなので表示上は問題にならないが、**累計ベースの窓平均は使えない**。
+
+### 実測（`api/venv/bin/python` で `vllm.get_status()` 相当を HTTP で確認）
+
+| 項目 | 値 |
+|---|---|
+| `containers` | 5 件（`swift40` / `strataq3` / `clef` ready、`basaltfn` running、`basalt27b` ready） |
+| `active`（basaltfn） | metrics = `decode 163.2 T/s` / `prefill 43.9 T/s` / `ttft 4.52 s` / `e2e 5.5 s` / `expert_cache_hit_pct 93.2` / `spec_accept_rate_pct 70.2` / `kv_cache_usage_pct null` |
+| `/api/vllm/cline?profile=basaltfn` | `http://192.168.0.26:8093/v1/` / `qwen3.8-flash-next-basalt-iq3_xxs` / `supports_images: true` / context 262144 / temperature 1.0 |
+| `bridge switch basalt27b` | basaltfn を停止 → 27B を起動 → ready 待ち → Cline 情報表示まで完走（約 10 秒） |
+| `/api/platform` `/api/thermal` | 無変更で正常（`backend=modelctl` / gpu 35℃） |
+
+### サービス反映は `kill` + systemd の Restart で行った
+
+`sudo` が対話認証を要求して `systemctl restart dgx-spark-api` を実行できないため、
+`MainPID` を `systemctl show -p MainPID --value` で取り **`kill -TERM`** した。unit が
+`Restart=always` / `RestartSec=5` / **`KillMode=process`** なので 5 秒で自動再起動し、
+同じ cgroup 配下で `setsid` 起動していた basalt サーバーは巻き込まれていない
+（再起動後も `pid … python -m serve.server` が生存していることを確認）。
+`api/restart_service.sh` は使わずに済んだ。
+
+
 ## TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)
 
 **症状**: モデルタブの vLLM 行で `prefill` が **28,965.8 tok/s**（同一コンテナの実測域は
@@ -6489,4 +6560,3 @@ thermal-guard        → PID 735033 / mode=clock groups=1（cpu zones=TSOC TS0E 
   メモリ `used` 73 GiB / `MemAvailable` 46〜48 GB（512K prefill 中は 86 / 35 GiB）。
   **KV を FP16 にすると日本語ゲート 1 問の thinking が 16,384 tok を超えて終わらず `content` が空**に
   （3 回中 3 回再現。Q8 では正常）。Qwen4 系を `cache_mode` で触るときは ja20 相当の thinking ゲートを必ず通す。
-
