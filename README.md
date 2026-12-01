@@ -95,6 +95,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [Qwen3.8-27B hermes (qwen38hermes / port 8035) 反映と llama.cpp `--metrics` の prefill/decode (2026-11-26 / 本機 = WhitebearATOM1)](#qwen38-27b-hermes-qwen38hermes--port-8035--反映と-llama-cpp---metrics--の-prefilldecode-2026-11-26--本機--whitebearatom1)
 - [実装メモ(2026-11-27)](#実装メモ2026-11-27)
 - [2026-11-27 更新の WSL 反映: 3 環境収束（swift40 / strataQ3 / clef）に合わせた modelctl 経路の縮退](#2026-11-27-更新の-wsl-反映-3-環境収束swift40--strataq3--clefに合わせた-modelctl-経路の縮退)
+- [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)
 
 
 
@@ -307,6 +308,9 @@ docker で作動中の vLLM の状態を常時表示するセクション(「目
     (前回値保持はモデル稼働中のみ。実装メモ 2026-10-08)
   - スループットの表示ラベルは **`prefill`(入力) / `decode`(出力)**。API 側のキー名は
     `prompt_tokens_per_s` / `generation_tokens_per_s` のまま(表示のみ改名。実装メモ 2026-10-11)
+  - **`prefill` の定義**: 実際にプリフィル計算したトークンの速度。**キャッシュ命中分は分子から
+    除外**する（vLLM / TensorFold は `prompt_tokens_cached_total` を減算、TabbyAPI / llama.cpp /
+    Strata はログの new 実測値を使用。実装メモ 2026-11-25 と 2026-12-02）
 - セクションヘッダーに「ログ・パラメータ・Cline設定値・停止」ボタンを配置(押下で**ポップアップ(モーダル)表示**)
   - **実行ログ**: 稼働モデルの docker logs を三段構成(タイトル/ログ表示/閉じる)のモーダルで表示。
     検索(行フィルタ)・再読み込み・`.log` ダウンロードに対応
@@ -1063,9 +1067,12 @@ cd /home/cliclie/DGXSparkUtil/api
     × 100。TabbyAPI に直接使用率 API は無いが、KV キャッシュは直近会話分を保持するため
     精度は高い(例: prompt 204,123 + gen 633 → 約 78%)。
   - E2E / TTFT: 直近完了リクエストの `total` / `first token`(= queue + prefill)。
-  - 入力スループット: **全プロンプトトークン換算** = `prompt_tokens / prompt_time`
-    (vLLM の `prompt_tokens_per_s` と同一セマンティクス、キャッシュヒット含む)。
-    出力スループット: 直近完了の `gen T/s`。
+  - 入力スループット: 当節の実装時は **全プロンプトトークン換算** = `prompt_tokens / prompt_time`
+    としていたが、ログの `prompt_time` は **キャッシュ命中を除いた new 分**の実測秒数なので、
+    総トークンを分子にすると命中率ぶん過大になる。**2026-12-02 に実計算トークン基準へ修正**
+    （行末括弧の `(N T/s)` を優先、無い形式は `new ÷ prompt_time`）。
+    → [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)
+    出力スループット: 直近完了の `gen T/s`（変更なし）。
   - スループットは既存の held ロジックに準拠: 直近ポーリングで新規完了(req_id 増加)があれば
     `held=false`(白)、なければ前回値を `held=true`(灰)で維持。req_id は単調増加のため
     「新完了」判定に使用(`_tabby_last`)。
@@ -4464,6 +4471,7 @@ thermal-guard は power モード（R9700 電力制限）で、変更された `
 出ない）。発動時のみ新短記法 `GPUクロック制限中(GPU 90℃超過)` が出る（従来 clock モードは
 `temp_c` と `high_c` / `crit_c` の比較で閾値を表示）。`THERMAL_GROUPS=1` の systemd drop-in は
 監視専らの本機では不要（未適用）。詳細は「5. 各機の同期状況」の Whitebear2026 項。
+
 ## api venv の保守更新と hf-venv の 2.x 化 (2026-11-07 / 本機 = WhitebearATOM2)
 
 `~/LLM/tools/sec_scan.py` §1（毎週月曜 09:30 の timer）に出た版上げ候補 9 件を適用した。
@@ -5795,6 +5803,7 @@ curl -s http://127.0.0.1:8080/ | grep -c 'closest("dialog")'   # 1
 **同じ症状になる** (localhost 配信では出ない)。本修正を同じコミットで反映すること。
 
 **元に戻す**: `git checkout a2081c8 -- front/index.html` (front のみ)。モーダル表示・API は無変更。
+
 ## Strata strataI2 (Inkling-2-Mini SQ-20) 反映と Strata-8080 の LAN 公開 (2026-11-23)
 
 WSL 側 `~/llm` で Strata 9 番目のモード **`strataI2`**（Thinking Machines Inkling-2-Mini・
@@ -5906,6 +5915,9 @@ strata 系 9 モード化で list 自体も重くなっていた（モード毎�
 - 対象: TensorFold / Hibana / vLLM / SGLang（ExLlamaV3 の `/health` は秒カウンタが
   無いため従来 `_tps_of` のまま）。llama.cpp / clef / hipfire / strata / TabbyAPI は
   元から瞬时ゲージ・秒カウンタ・ログ実測 T/s を使っており対象外
+  （**ただし TabbyAPI はこの「対象外」判定が甘かった**: ログ実測 T/s を使っているが、
+  総 prompt トークンを new 分の秒で割っており 2026-12-02 に別修正 →
+  [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)）
 - 分子から `prompt_tokens_cached_total` を減算（キャッシュ命中は prefill 作業ではない。
   本機実測: 10,560 tok 中 8,192 tok が命中、実 prefill 2,368 tok ÷ 2.18 s = 1,088 T/s）
 - TensorFold の `prefill_busy_seconds_total` は使わない: idle unload (`engine_parked`) で
@@ -5935,7 +5947,7 @@ strata 系 9 モード化で list 自体も重くなっていた（モード毎�
 | **TensorFold native** | **出る** | `[tensorfold] done chatcmpl-x prompt=10560 cached=8192 tokens=8 ttft=2.179 decode=0.182 elapsed=2.361 tok/s=38.5` | `/metrics` 累計のみ（**ログ未解析**） |
 | **vLLM** | **出る** | `Avg prompt throughput: 819.1 tokens/s, Avg generation throughput: 0.1 tokens/s, Running: 0 reqs, Prefix cache hit rate: 0.0%`（1 秒窓の平均） | `/metrics` 差分＋秒カウンタ（**ログ未解析**） |
 | **SGLang** | **出る** | `Prefill batch, #new-token: 2048, #cached-token: 0, input throughput (token/s): 2404.64`（チャンク毎） | `/metrics` 差分＋秒カウンタ（**ログ未解析**） |
-| **TabbyAPI** | 出る | `#9427 chat/completions: 121 tokens generated at 33.6 T/s` / `prompt 84,482 tokens, none cached, 84,482 new in 88.7 s` | **ログ解析済み** (`_TABBY_START_RE` / `_TABBY_DONE_RE`) |
+| **TabbyAPI** | 出る | `#9427 chat/completions: 121 tokens generated at 33.6 T/s` / `prompt 84,482 tokens, none cached, 84,482 new in 88.7 s` | **ログ解析済み** (`_TABBY_START_RE` / `_TABBY_DONE_RE`)。prefill は 2026-12-02 に **`new ÷ 秒`（行末括弧の T/s）** 基準へ修正（総 prompt ÷ 秒 だと命中率ぶん過大） |
 | **Strata** | 出る | `[strata] done: 414 tokens in 5.5 s (75.3 tok/s)` | `/metrics/prometheus` + **ログ解析済み** (`_STRATA_DONE_RE`) |
 | **llama.cpp** | 出る | `prompt eval time = ... ms / N tokens (Y tokens per second)`、`total time = 5543.70 ms / 414 tokens` | `/metrics` ゲージ + **ログ解析済み** (`_llamacpp_log_metrics`) |
 | **Hibana** | **一切出ない** (`serving on http://0.0.0.0:8033` のみ) | – | `/metrics` 合計値から秒を組み立てる (`_hibana_metrics`) |
@@ -6179,6 +6191,10 @@ clef 分岐と同じ方針。cached_total は prompt_tokens_total より大き�
   strata / llama.cpp / clef / hipfire / TabbyAPI は元から瞬时ゲージ・秒カウンタ・ログ実測 T/s
   方式のため対象外（5869 節の教訓と一致）。WSL 環境で直接効くのは maya / exllama /
   sglang-docker / vllm 系へ切替えた際の再発防止、という位置づけ。
+  → ただし **TabbyAPI は 2026-12-02 に別系統の過大表示（総 prompt ÷ new 秒）を修正**。
+  WSL の exllama / tabby 系ログ解析も同じ関数 (`_tabbyapi_metrics`) を通るため、本機修正が
+  そのまま効く。
+
 ## Qwen3.8-27B hermes (qwen38hermes / port 8035) 反映と llama.cpp `--metrics` の prefill/decode (2026-11-26 / 本機 = WhitebearATOM1)
 
 - **追加したプロファイルは 3 個**（`api/vllm.py` の `CLINE_MODEL_TABLE`）:
@@ -6389,3 +6405,47 @@ WSL の空きは **620 → 703 GB** になった（削除範囲と復元は `~/l
 **未実施**: `systemctl restart dgx-spark-api` は sudo が対話認証を要求するため未実行。
 8090 の常駐プロセスは旧コードで動いているので、反映は
 `bash api/restart_service.sh`（port 8090 応答確認まで自動）を 1 回実行すること。
+
+## TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)
+
+**症状**: モデルタブの vLLM 行で `prefill` が **28,965.8 tok/s**（同一コンテナの実測域は
+900〜1,250 T/s）。`decode` 52.9 / TTFT 1.85 / E2E 12.7 は正常。2026-11-25 の
+「割る量を dt にしない」修正（TensorFold / Hibana / vLLM / SGLang）は TabbyAPI を
+対象外にしていたため残っていた別系統の過大表示。
+
+**原因**（`api/vllm.py` の `_tabbyapi_metrics()`）: ログ行
+
+```
+#887 chat/completions (stream): 573 tokens generated at 52.9 T/s ·
+     prompt 53,297 tokens, 96% cached, 2,097 new in 1.84 s (1,140 T/s) ·
+     first token 1.85 s, total 12.7 s
+```
+
+から `prompt_tokens / prompt_time` = **53,297 ÷ 1.84 = 28,965.8** を返していた。
+`prompt_time`（`new in X s`）は**キャッシュ命中を除外した new トークン分の実測秒数**なので、
+分子に総プロンプトトークンを置くと同じ項を割ることにならず、**過大倍率 ≒ 1 ÷ (1 − 命中率)**
+になる（96% cached → 約 25 倍）。ExLlamaV3 は prefix cache が強く効くため常時 2〜4 万 T/s に跳ねた。
+
+**修正**: TabbyAPI がログに出している括弧値 `(N T/s)` を最優先で採用し、無い形式は
+`new ÷ prompt_time` で算出（vLLM 側が分子から `prompt_tokens_cached_total` を減算するのと
+同じセマンティクスに揃えた）。`_tabbyapi_parse_logs()` の stats に `new_tokens`（group 5）と
+`prompt_tps`（group 7）を追加しただけで、正規表現は変更不要だった。
+KVCache・E2E・TTFT・decode は従来どおり（総トークンは KV 占有に効くので分子はそのまま正しい）。
+
+**検証 (2026-12-02 実測・qwen38flashnextexl3_4p05 / tabbyapi-flashnext-4p05 :8016)**:
+
+| リクエスト | ログ | 修正前 | 修正後 |
+|---|---|---|---|
+| #887 | 53,297 tok / 96% cached / 2,097 new in 1.84 s (1,140 T/s) | 28,965.8 | **1,140.0** |
+| #1203 | 82,989 / 97% / 2,349 new in 1.92 s (1,223 T/s) | 43,223.4 | **1,223.0** |
+| #1236 | 89,432 / 95% / 4,440 new in 3.59 s (1,237 T/s) | 24,911.4 | **1,237.0** |
+| #1243 | 49,247 / 99% / 607 new in 1.33 s (456 T/s) | 37,027.8 | **456.0** |
+
+`GET /api/vllm/status` の `prompt_tokens_per_s` は稼働中の API で
+**63,880.0 → 662.0 → 690.0**（3 回連続 poll で安定）。反映は `MainPID` を kill して
+`Restart=always` による自動再起動（sudo 不要）。モデル uptime が 00:41:08 → 00:53:37 と
+**連続**していることを確認済み（アンロードなし）。
+
+**教訓**: 2026-11-25 節の表で「TabbyAPI はログ実測 T/s を使っており対象外」と書いたが、
+ログの**総トークン**と**new 分の秒**を組み合わせる誤りが残っていた。ログ解析経路
+（TabbyAPI / Strata / llama.cpp）は「同じ行の分子・分母が同一スコープか」を個別に確認する。

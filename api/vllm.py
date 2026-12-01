@@ -1055,6 +1055,12 @@ def _tabbyapi_parse_logs(
                         "gen_tokens": int(m.group(2).replace(",", "")),
                         "gen_tps": float(m.group(3).replace(",", "")) if m.group(3) else None,
                         "prompt_tokens": int(m.group(4).replace(",", "")),
+                        # 実際にプリフィル計算したトークン数 (キャッシュ命中を除外した "N new")
+                        # と、TabbyAPI 自身が算出したその速度 (行末括弧の "N T/s")
+                        "new_tokens": int(m.group(5).replace(",", "")),
+                        "prompt_tps": (
+                            float(m.group(7).replace(",", "")) if m.group(7) else None
+                        ),
                         "prompt_time": float(m.group(6)),
                         "ttft_s": float(m.group(9)),
                         "total_s": float(m.group(10)),
@@ -1109,8 +1115,11 @@ def _tabbyapi_metrics(
     (TabbyAPI に直接使用率 API は無い。KV キャッシュは直近会話分を保持するため)。
     E2E/TTFT/スループット: 直近完了リクエストの値。前回値保持は front 側で行うため
     ここでは算出値(0/None を含む)をそのまま返す。
-    入力スループットは全プロンプトトークン換算(prompt_tokens / prompt_time)で
-    vLLM の prompt_tokens_per_s と同一セマンティクス。
+    入力スループットは「実際にプリフィル計算したトークン」の速度 (ログの
+    "N new in X s (Y T/s)")。総 prompt_tokens を prompt_time で割らない —
+    prompt_time はキャッシュ命中を除外した new 分の実測秒数なので、総トークンを
+    分子にすると命中率だけ過大になる (2026-11-27 の不具合)。vLLM が
+    prompt_tokens_cached_total を分子から減算するのと同じ扱い。
     """
     now = time.time()
     if log_text is None:
@@ -1157,9 +1166,16 @@ def _tabbyapi_metrics(
             )
         m["e2e_latency_s"] = stats["total_s"]
         m["ttft_s"] = stats["ttft_s"]
-        m["prompt_tokens_per_s"] = (
-            stats["prompt_tokens"] / stats["prompt_time"] if stats["prompt_time"] > 0 else None
-        )
+        # prefill = 実際に計算したトークンの速度。ログの "N new in X s (Y T/s)" を使う。
+        # 総 prompt_tokens を prompt_time で割ると、キャッシュ命中 (計算していない) 分を
+        # 分子にだけ含めてしまい過大になる (実測: 53,297 tok / 96% cached / 1.84 s →
+        # 28,965.8 T/s。真値 1,140 T/s)。TabbyAPI の出す括弧値を優先し、無ければ
+        # new ÷ 秒で算出する (vLLM 側が cached を分子から除外するのと同じセマンティクス)。
+        pre = stats.get("prompt_tps")
+        if not pre:
+            new = stats.get("new_tokens") or stats["prompt_tokens"]
+            pre = new / stats["prompt_time"] if stats["prompt_time"] > 0 else None
+        m["prompt_tokens_per_s"] = pre
         m["generation_tokens_per_s"] = stats["gen_tps"]
     return m
 
