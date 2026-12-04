@@ -96,6 +96,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [実装メモ(2026-11-27)](#実装メモ2026-11-27)
 - [2026-11-27 更新の WSL 反映: 3 環境収束（swift40 / strataQ3 / clef）に合わせた modelctl 経路の縮退](#2026-11-27-更新の-wsl-反映-3-環境収束swift40--strataq3--clefに合わせた-modelctl-経路の縮退)
 - [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)
+- [Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = WhitebearATOM1)](#qwen4-35b-a3b-qwen4exl3_5p13--port-8037-反映とサーマルガードのコンテナ名-2026-12-05--本機--whitebearatom1)
 
 
 
@@ -6449,3 +6450,43 @@ KVCache・E2E・TTFT・decode は従来どおり（総トークンは KV 占有�
 **教訓**: 2026-11-25 節の表で「TabbyAPI はログ実測 T/s を使っており対象外」と書いたが、
 ログの**総トークン**と**new 分の秒**を組み合わせる誤りが残っていた。ログ解析経路
 （TabbyAPI / Strata / llama.cpp）は「同じ行の分子・分母が同一スコープか」を個別に確認する。
+## Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = WhitebearATOM1)
+
+`~/llm` に **Qwen4-35B-A3B**（`Qwen4MoeForConditionalGeneration`・ExLlamaV3 **v1.7.0 必須**・ネイティブ 1M）を
+2 構成で追加した。**同一ポート 8037 の排他運用**で、現用は 5.13bpw 側。モデル側の諸元・実測・判定は
+`~/llm/docs/update-ab-20261205-qwen4-35b-a3b.md`（README の 2026-12-05 節に要約）。
+
+| `CLINE_MODEL_TABLE` キー | profile / container | port | `context_max` | 重み |
+|---|---|---|---|---|
+| `qwen4exl3_4p17` | `qwen4exl3_4p17` / `tabbyapi-qwen4-4p17` | 8037 | 1048576 | EXL3 4.17bpw（ngram はディスクストリーム）＝ ロールバック先 |
+| `qwen4exl3_5p13` | `qwen4exl3_5p13` / `tabbyapi-qwen4-5p13` | 8037 | 1048576 | EXL3 5.13bpw + `ngram_ram: true` + KV Q8 ＝ **現用** |
+
+`api/vllm.py` の変更はテーブルに 2 キーを足しただけ（`api_provider: OpenAI Compatible` /
+`base_url: http://WhitebearATOM1.local:8037/v1/` / `context_max` = `context_recommended` = 1048576 /
+`max_output_recommended: 8192`）。**コンテキストは YaRN 無しで 1,048,576**なので `context_max` を実値に戻した
+（YaRN 系のモードは `context_max` を絞ってきたのとは違う）。
+
+**`api/thermal_guard.sh` の既定 `CONTAINERS` に 2 つのコンテナ名を追加したが、本機のガードはそれで動かない**:
+
+- unit が `Environment=THERMAL_GROUPS=1` を注入しているため、走るループは `loop_clock_groups`
+  （CPU 群 / GPU 群の温度で周波数を段階制御。`nvidia-smi` と thermal zone を直接見る）で、**`CONTAINERS` を参照しない**
+- `CONTAINERS` を参照するのは groups が無い分岐（`loop_clock` 系）だけ。よって本追記は**非 groups 環境（atom2 等）との整合**のため
+- 教訓: `thermal_guard.sh` の挙動を語るときは先に `systemctl show -p Environment thermal-guard` を読む
+  （2026-11-27 節の「再起動不要」も unit の env が前提）
+
+**反映 (2026-12-05 07:04:20・`sudo systemctl restart dgx-spark-api thermal-guard`)**:
+
+```
+GET /api/vllm/cline  → base_url http://WhitebearATOM1.local:8037/v1/ / context_max 1048576
+GET /api/vllm/status → active.profile qwen4exl3_5p13 / running true / health true
+                       model_name qwen4_35b_a3b_exl3_5p13bpw / gen 68.5 T/s / TTFT 0.09 s / KV 1.2%
+thermal-guard        → PID 735033 / mode=clock groups=1（cpu zones=TSOC TS0E TS0P TS1E TS1P TUNC / gpu=TGPU）
+```
+
+- **再起動直後の curl は `Connection refused` になる**（uvicorn の import〜bind が間に合わない。
+  今回は約 20 s）。`ss -lntp | grep :8080` で LISTEN を確認してから叩くこと。
+- 実測（8037・warm）: decode **67.54 / 70.12 T/s**、prefill 10.8K **2,482 T/s**、MTP draft 受入 **49.1%**、
+  メモリ `used` 73 GiB / `MemAvailable` 46〜48 GB（512K prefill 中は 86 / 35 GiB）。
+  **KV を FP16 にすると日本語ゲート 1 問の thinking が 16,384 tok を超えて終わらず `content` が空**に
+  （3 回中 3 回再現。Q8 では正常）。Qwen4 系を `cache_mode` で触るときは ja20 相当の thinking ゲートを必ず通す。
+

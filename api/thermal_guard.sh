@@ -91,7 +91,15 @@ LOCK_CRIT="${THERMAL_LOCK_CRIT_MHZ:-1000}"
 # 発動対象を無くすが、${VAR:-default} だと空文字も既定リストへフォールバックして
 # 対象が残ってしまう (2026-10-30 に実測: containers=vllm-nemotron120b ... と起動ログ)。
 # 未設定 (atom1 / atom2 の既定) は従来どおり既定リストを使う。
-CONTAINERS="${THERMAL_CONTAINERS-tabbyapi-flashnext-4p05 hibana-flashnext llama-qwen38-27b-hermes}"
+# 2026-12-05: Qwen4-35B-A3B 環境（tabbyapi-qwen4-4p17 / 8037）を追加。1M の長文 prefill は
+#   4p05 と同じ熱量が出る（2026-11-25 に acpitz 97 ℃ 実測あり）。
+#   **注意（2026-12-05 06:22 の起動ログで確認）**: atom1 の unit は
+#   `Environment=... THERMAL_GROUPS=1` を注入しているので `loop_clock_groups`（L342）が走り、
+#   あちらは「コンテナ名による稼働判定は行わない＝モデルを問わず常時監視」（L341）のため
+#   **このリストは効かない**（Qwen4 も温度だけで守られる）。リストが実際に照合されるのは
+#   非 groups 分岐 `loop_clock`（L423 で `docker ps` の名前と完全一致）＝
+#   `THERMAL_GROUPS` 未設定の機（atom2 等）だけ。両機同一スクリプトなので更新は残す。
+CONTAINERS="${THERMAL_CONTAINERS-tabbyapi-flashnext-4p05 tabbyapi-qwen4-4p17 tabbyapi-qwen4-5p13 hibana-flashnext llama-qwen38-27b-hermes}"
 [ -z "${THERMAL_CONTAINER:-}" ] || CONTAINERS="$THERMAL_CONTAINER"
 # 監視間隔: GB10 の温度上昇は 0.4℃/秒なので 2 秒で十分。R9700 は電力切替の応答が
 # 速いので 1 秒 (解放の 2 秒判定を 2 サンプルで見る)。

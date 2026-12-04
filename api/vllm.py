@@ -2028,6 +2028,29 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.6,
     },
+    # 2026-12-05 追加: Qwen4-35B-A3B（EXL3 4.17bpw_h5_ng8 / ExLlamaV3 v1.7.0 / 8037）。
+    #   context_max は **ネイティブ 1M**（YaRN なし・config.json の max_position_embeddings と一致）。
+    #   temperature は公式推奨の thinking 時 1.0（非 thinking 時 0.7 / top_p 0.8 / presence 1.5）。
+    #   出力上限は公式推奨の final 131,072 を踏まえて広めに置く（実運用の推奨は 8192 のまま）。
+    "qwen4exl3_4p17": {
+        "images": True,  # vision: true（vision 6bit 量子化・vision tower は Qwen3.5 系と同一）
+        "context_max": 1048576,  # ネイティブ 1M（cache_size 1048576・Q8）
+        "max_output_recommended": 8192,
+        "max_output_max": 131072,
+        "temperature": 1.0,  # 公式推奨（thinking）
+    },
+    "qwen4exl3_5p13": {
+        # 5.13bpw_h6_ng8 + ngram RAM 化 + **KV Q8**（2026-12-05 採用）。
+        #   KV を FP16（無圧縮）にすると日本語ゲート 1 問の thinking が 16,384 tok を超えて終わらず
+        #   content が空になる事象が 3 回中 3 回再現したため Q8 に戻した（速度差はほぼ無し・メモリは -11 GiB）。
+        #   詳細 ~/llm/docs/update-ab-20261205-qwen4-35b-a3b.md §7.5
+        # 4p17 と同一ポート（8037・排他運用）。context_max はネイティブ 1M（YaRN なし）。
+        "images": True,  # vision: true（vision 6bit 量子化）
+        "context_max": 1048576,  # ネイティブ 1M（cache_size 1048576・Q8）
+        "max_output_recommended": 8192,
+        "max_output_max": 131072,
+        "temperature": 1.0,  # 公式推奨（thinking）
+    },
     "mimo_flash": {
         "images": False,  # テキスト専用（Vision/Audio なし）
         "context_max": 262144,  # KV cache_size（1M Q8 は MemAvailable 不足のため 262K）
