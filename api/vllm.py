@@ -1309,7 +1309,14 @@ def _basalt_metrics(base: str) -> dict:
         p_ms = last.get("prompt_ms")
         p_tok = last.get("prompt_tokens")
         if p_ms and p_tok:
-            pre = p_tok / (p_ms / 1000.0)
+            # prompt_ms は実際にプリフィル計算したトークン分の実測秒 (キャッシュ再利用
+            # reused を除外)。総 prompt_tokens を割ると命中率ぶん過大になる
+            # (実測 91% hit: 88,409 tok ÷ 0.61 s = 145,028 T/s に対し、真値は
+            # (88,409 − 88,003) ÷ 0.61 = 666 T/s)。basalt 自身の _note_best() が
+            # (prompt_tokens − reused) ÷ prompt_ms で算出するのと同じ基準
+            # (TabbyAPI の 2026-12-02 修正と同じセマンティクス)。
+            read = p_tok - (last.get("reused") or 0)
+            pre = read / (p_ms / 1000.0) if read > 0 else None
     m["prompt_tokens_per_s"] = pre
     hit = last.get("hit_rate")
     if isinstance(hit, (int, float)):

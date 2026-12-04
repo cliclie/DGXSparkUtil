@@ -98,6 +98,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [2026-11-28 更新の WSL 反映: basalt 2 モード（basaltfn 8093 / basalt27b 8094）追加](#2026-11-28-更新の-wsl-反映-basalt-2-モードbasaltfn-8093--basalt27b-8094追加本機--whitebear2026-wsl)
 - [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)
 - [Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = WhitebearATOM1)](#qwen4-35b-a3b-qwen4exl3_5p13--port-8037-反映とサーマルガードのコンテナ名-2026-12-05--本機--whitebearatom1)
+- [basalt の prefill がキャッシュ命中率ぶん過大表示 (2026-12-05 / 本機 = Whitebear2026-WSL)](#basalt-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-05--本機--whitebear2026-wsl)
 
 
 
@@ -6448,7 +6449,7 @@ hardware.{cpu,ram_used,ram_total}
 | `requests_running` | `live.slots.active`（無ければ `live.state != "idle"`） |
 | `requests_waiting` | `live.slots.queue_depth` |
 | `generation_tokens_per_s` | `live.tok_s` → 無ければ `requests[-1].decode_tok_s` |
-| `prompt_tokens_per_s` | `live.prefill_tok_s_mean` → 無ければ `requests[-1].prompt_tokens / prompt_ms` |
+| `prompt_tokens_per_s` | `live.prefill_tok_s_mean` → 無ければ `requests[-1].(prompt_tokens − reused) / prompt_ms`（2026-12-05 修正。総 `prompt_tokens` を割っていた旧式は命中率ぶん過大。末尾の 2026-12-05 節参照） |
 | `ttft_s` / `e2e_latency_s` | `requests[-1].ttft_s` / `.duration_s` |
 | `expert_cache_hit_pct` | `requests[-1].hit_rate × 100`（KV 使用率は basalt が公開しない代替指標） |
 | `spec_accept_rate_pct` | `requests[-1].drafts_accepted / drafts_offered × 100` |
@@ -6560,3 +6561,39 @@ thermal-guard        → PID 735033 / mode=clock groups=1（cpu zones=TSOC TS0E 
   メモリ `used` 73 GiB / `MemAvailable` 46〜48 GB（512K prefill 中は 86 / 35 GiB）。
   **KV を FP16 にすると日本語ゲート 1 問の thinking が 16,384 tok を超えて終わらず `content` が空**に
   （3 回中 3 回再現。Q8 では正常）。Qwen4 系を `cache_mode` で触るときは ja20 相当の thinking ゲートを必ず通す。
+
+## basalt の prefill がキャッシュ命中率ぶん過大表示 (2026-12-05 / 本機 = Whitebear2026-WSL)
+
+**症状**: モデルタブの vLLM 行で basaltfn (:8093) の `prefill` が **104,217.9 tok/s** 表示
+（同一エンジンの実測域は数百〜1,500 T/s 程度）。`decode` 188.7 T/s・TTFT / E2E は正常。
+
+**原因**（`api/vllm.py` の `_basalt_metrics()`・`live` がアイドル時のフォールバック経路）:
+`requests[-1].prompt_tokens ÷ prompt_ms`。`prompt_ms` は**実際にプリフィル計算したトークン
+ぶん（キャッシュ再利用 `reused` を除外した分）の実測秒**なので、分子に総トークンを置くと
+過大倍率 ≒ 1 ÷ (1 − 命中率) になる（実測 91% hit → 約 11 倍: 88,409 tok ÷ 0.61 s =
+145,028 T/s に対し真値は (88,409 − 88,003) ÷ 0.61 = 666 T/s）。2026-12-02 の TabbyAPI
+修正（[TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)）と
+「総トークンと new 分の秒の組み合わせ」という同一系統の誤り。
+
+**修正**: フォールバックを `(prompt_tokens − reused) ÷ prompt_ms` に変更。basalt 自身の
+`serve/service.py` `_note_best()` が best prefill に算出するのと同じ基準（総トークン割の値は
+`BEST_MAX_READ_TOK_S` の上限ガードを超えて「記録にならない」とコメントされていること自体が、
+この式が過大であることを basalt 側も認識している裏付け）。vLLM が分子から
+`prompt_tokens_cached_total` を減算するのと、TabbyAPI の 2026-12-02 修正と同じセマンティクス。
+全部キャッシュ命中で `read ≤ 0` のときは `None`（フロントは前回値保持）。
+`live.prefill_tok_s_mean`（稼働中の瞬時値）は basalt ソースコード上
+「the engine's average over the tokens it read for this request (a reused prefix is not in it)」
+＝ reused 除外済みの平均と明記されているため無変更。
+
+**検証 (2026-12-05 実測・basaltfn :8093・r_3197: 81,734 tok / 80,263 reused / prompt_ms 991.4 /
+hit_rate 0.909)**:
+
+| 経路 | 修正前 | 修正後 |
+|---|---|---|
+| `requests[-1]` フォールバック | 82,443.0 T/s | **1,483.8 T/s** |
+| `GET /api/vllm/status` の `prompt_tokens_per_s` | 104,217.9（スクリーンショット時点の値） | **1,483.8 T/s** |
+
+**反映**: `sudo` が対話認証を要求するため 2026-11-28 節と同じく MainPID (325) を `kill -TERM`
+→ systemd `Restart=always` の自動再起動（新 PID 486160・`RestartSec=5`）。basalt サーバー
+（PID 17886・`setsid` 分離）は巻き込まれず生存、モデル uptime も連続（02:12:15）。
+`api/restart_service.sh` は使わずに済んだ。
