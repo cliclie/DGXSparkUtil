@@ -313,7 +313,8 @@ docker で作動中の vLLM の状態を常時表示するセクション(「目
     `prompt_tokens_per_s` / `generation_tokens_per_s` のまま(表示のみ改名。実装メモ 2026-10-11)
   - **`prefill` の定義**: 実際にプリフィル計算したトークンの速度。**キャッシュ命中分は分子から
     除外**する（vLLM / TensorFold は `prompt_tokens_cached_total` を減算、TabbyAPI / llama.cpp /
-    Strata はログの new 実測値を使用。実装メモ 2026-11-25 と 2026-12-02）
+    Strata はログの new 実測値を使用、basalt は `requests[-1].prompt_tokens` から `reused`
+    （キャッシュ再利用）を減算。実装メモ 2026-11-25・2026-12-02・2026-12-05）
 - セクションヘッダーに「ログ・パラメータ・Cline設定値・停止」ボタンを配置(押下で**ポップアップ(モーダル)表示**)
   - **実行ログ**: 稼働モデルの docker logs を三段構成(タイトル/ログ表示/閉じる)のモーダルで表示。
     検索(行フィルタ)・再読み込み・`.log` ダウンロードに対応
@@ -564,7 +565,7 @@ GPU は **NVIDIA GB10** であり、CPU(Grace)とGPU(Blackwell)が **128GB の�
 | 同上(Strata / strata・atom2 compose) | `GET /metrics` (**JSON 形式・Bearer key 必須**。Prometheus ではない) + `/health` (key 不要・Cline 設定の max_context/images 用)。実装メモ 2026-10-28 |
 | 同上(hipfire / hipfire・atom2 compose) | `GET /metrics` (**Prometheus 形式・key 不要**。`hipfire_*` 系列は瞬时値を持たずリクエスト単位の histogram `sum/count` 累計のみ → 前回ポーリングとの差分で直近平均を算出) + `/v1/models` の `meta.n_ctx` / `input_modalities` (Cline 設定用)。実装メモ 2026-11-07 |
 | 同上(Clef-Flash / clef・atom2 compose) | `GET /metrics` は llama.cpp と同じ `llamacpp:*` 系列（ただし `*_tokens_seconds` は瞬时値で idle では 0 → `prompt_tokens_total ÷ prompt_seconds_total` の prefill 平均へフォールバック。`tokens_predicted_total` は**常に 0**）。`/v1/models` の `output_modalities=["decisions"]` で decision 専用と判別し、Cline 設定の context は `--ctx-size` でなく **`-ub`（実効上限 16384）** を返す。実装メモ 2026-11-21 |
-| 同上(modelctl / WSL2) | TabbyAPI=起動ログ解析、Strata=`/metrics/prometheus`(`llamacpp:*` 同名系列)+`/slots`+`[strata] done:` ログ、llama.cpp=`/slots`+`print_timing` ログ、ExLlamaV3=`/health` のカウンタ差分、**basalt=`/metrics` (JSON・Prometheus ではない)** (`live` 瞬時値 + `requests[-1]` 確定値、実装メモ 2026-11-28) (実装メモ 2026-10-21) |
+| 同上(modelctl / WSL2) | TabbyAPI=起動ログ解析、Strata=`/metrics/prometheus`(`llamacpp:*` 同名系列)+`/slots`+`[strata] done:` ログ、llama.cpp=`/slots`+`print_timing` ログ、ExLlamaV3=`/health` のカウンタ差分、**basalt=`/metrics` (JSON・Prometheus ではない)** (`live` 瞬時値 + `requests[-1]` 確定値。prefill は 2026-12-05 に実計算トークン基準へ修正、実装メモ 2026-11-28・2026-12-05) (実装メモ 2026-10-21) |
 | 直近ログ | `docker logs --tail` (Magnitude は `journalctl --user -u magn-headless.service`、modelctl は `logs/ctl-*.log` 等のログファイル末尾) |
 | ホストへの影響(統合メモリ・GPU負荷) | ホストメトリクス(調査結果参照) |
 
