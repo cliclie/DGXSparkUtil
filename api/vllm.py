@@ -1393,6 +1393,19 @@ def _modelctl_metrics(profile: str, info: dict, base: str) -> dict:
             mt = _http_get(f"{base}/metrics", timeout=5)
             pm = _parse_vllm_metrics(mt) if mt else {}
             return _clef_metrics(pm, base)
+        # qwen3vl（Qwen3-VL / llama-server --metrics）: /metrics が llamacpp: 系列を
+        # 直接公開するので Prometheus 経路で読む。ログ解析（print_timing）は
+        # vl/kit/start.sh が書く vl/logs/llama-server.log 側にしか出ず、bridge が
+        # 返す ctl ログには転送されないため、この経路では常時 None になる
+        # （2026-12-06 実測: prompt/generation None・kv 1.23%のみ）。
+        # cumulative_fallback=True は clef / compose 版 llama.cpp と同じ理由 —
+        # llamacpp:prompt_tokens_seconds / predicted_tokens_seconds は生成中しか立たず
+        # idle では 0 に落ちる（2026-12-06 実測: idle で 0.0）ので、累計 counter 平均へ
+        # フォールバックさせてフロントの表示を止めない。
+        mt = _http_get(f"{base}/metrics", timeout=5)
+        pm = _parse_vllm_metrics(mt) if mt else {}
+        if pm:
+            return _llamacpp_metrics(pm, base, cumulative_fallback=True)
         return _llamacpp_log_metrics(base, modelctl.read_log_text(log_path, 400))
 
 
@@ -2183,6 +2196,21 @@ CLINE_MODEL_TABLE = {
         "max_output_recommended": 0,
         "max_output_max": 0,
         "temperature": 0.0,
+    },
+    # --- Qwen3-VL-8B-Instruct UD-Q4_K_XL（qwen3vl・WSL modelctl・2026-12-06 追加）--------
+    # 画像識別用（CCV = CresomeComicViewer が data URI の画像 1 枚 + 24 tok 前後の分類を
+    # 要求、タイムアウト 8 秒）。エンジン実体は clef と同一の llama.cpp b12180 CUDA ビルドを
+    # 共用し、port だけ 8095 で独立（VRAM 排他）。
+    # /v1/models の architecture.input_modalities = ["text","image","video"] を実測済み。
+    # served-model-name は qwen3-vl-8b（atom2 の qwen3-vl-8b-fp8 とは意図的に別名を許容）。
+    # temperature 0.7 は Qwen 公式 Instruct 推奨（top_p 0.8 / top_k 20 / presence 1.5）。
+    # context は vl/kit/.env の CTX（131,072）を model-ctl.sh が返すため、ここはフォールバック値。
+    "qwen3vl": {
+        "images": True,
+        "context_max": 131072,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 0.7,
     },
     "flashnexthibana": {
         # Hibana の Flash-Next は vision tower を読み込まない（/get_server_info の

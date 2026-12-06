@@ -99,6 +99,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)
 - [Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = WhitebearATOM1)](#qwen4-35b-a3b-qwen4exl3_5p13--port-8037-反映とサーマルガードのコンテナ名-2026-12-05--本機--whitebearatom1)
 - [basalt の prefill がキャッシュ命中率ぶん過大表示 (2026-12-05 / 本機 = Whitebear2026-WSL)](#basalt-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-05--本機--whitebear2026-wsl)
+- [2026-12-06 更新の WSL 反映: qwen3vl（Qwen3-VL-8B・画像識別 / port 8095）追加](#2026-12-06-更新の-wsl-反映-qwen3vlqwen3-vl-8b画像識別--port-8095追加本機--whitebear2026-wsl)
 
 
 
@@ -6598,3 +6599,59 @@ hit_rate 0.909)**:
 → systemd `Restart=always` の自動再起動（新 PID 486160・`RestartSec=5`）。basalt サーバー
 （PID 17886・`setsid` 分離）は巻き込まれず生存、モデル uptime も連続（02:12:15）。
 `api/restart_service.sh` は使わずに済んだ。
+
+
+## 2026-12-06 更新の WSL 反映: qwen3vl（Qwen3-VL-8B・画像識別 / port 8095）追加（本機 = Whitebear2026-WSL）
+
+`~/llm` に **Qwen3-VL-8B-Instruct UD-Q4_K_XL** が 6 本目のモードで増えた。用途は**画像識別**
+（CCV = CresomeComicViewer が `/v1/chat/completions` に data URI の JPEG 1 枚 + 24 tok 前後の
+分類プロンプトを送る。タイムアウト 8 秒・リトライ 3）。エンジン・重み・検証の全容は
+`~/llm/vl/README.md`。**DGXSparkUtil 側の変更は 2 ファイルだけ**（`modelctl.py` も `front/` も無変更）。
+
+### モード名は `qwen3vl`（atom2 と同じ運用識別）
+
+`~/llm` の他モード（`swift40` / `strataq3` / `clef` / `basaltfn` / `basalt27b`）と同じく
+**運用名は小文字の `qwen3vl`**、シェルコマンドは `qwen3VL` / `qwen3vl` の両方。
+atom2 の compose ライン名（`qwen3vl` / port 8013）と揃えてあるので、2 マシンを見比べるときに
+profile が対応する。**API の model id（`--alias`）は `qwen3-vl-8b` で別物**（atom2 は
+`qwen3-vl-8b-fp8`。CCV 側がエンドポイント情報を持つので名前は合わせていない）。
+
+### 変更点
+
+- `api/wsl_modelctl_bridge.sh`
+  - `_mc_engine_of()`: `vl8b` → `qwen3vl`（engine は **`llamacpp`**。clef と同一ビルドの共用）
+- `api/vllm.py`
+  - `_modelctl_metrics()` の `engine == "llamacpp"` 分岐: clef 以外はログ解析
+    （`_llamacpp_log_metrics`）に落ちるが、**print_timing は `vl/kit/start.sh` が書く
+    `vl/logs/llama-server.log` 側にしか出ず、bridge が返す `ctl-*.log` には転送されない**
+    （実測: prompt/generation が常時 None、`/slots` 由来の kv だけ出ていた）。
+    そこで **llama-server の `--metrics`（Prometheus `llamacpp:` 系列）を `_llamacpp_metrics()`
+    で直接読む**経路を追加し、空のときだけログ解析にフォールバックさせた。
+    clef 分岐（decision 専用・`_clef_metrics`）は従来どおり。
+    `cumulative_fallback=True` を付ける — `llamacpp:prompt_tokens_seconds` /
+    `predicted_tokens_seconds` は**生成中しか立たず idle で 0 に落ちる**ため、そのままだと
+    監視タブが毎回 0 になる（clef / compose 版 llama.cpp と同じ理由）。
+  - `CLINE_MODEL_TABLE` に `qwen3vl`（`images=True` / `context_max=131072` /
+    `temperature=0.7` = Qwen 公式 Instruct 推奨。`max_output_*` は他モードと同じ 8192 / 32768）。
+- front のモデル一覧・プルダウンは bridge list 由来なので**無変更で 6 番目に並ぶ**
+  （`clef` の decision 分岐だけがハードコードで、モード名そのものは持たない）。
+
+### 実測（`http://localhost:8090` へ HTTP 確認）
+
+| 項目 | 値 |
+|---|---|
+| `GET /api/vllm/status` | `containers` **6 件**（`swift40` / `strataq3` / `clef` / `basaltfn` / `basalt27b` は ready・`qwen3vl` running / engine `llamacpp`） |
+| `active`（qwen3vl） | `model_name qwen3-vl-8b` / `port 8095` / `health true` / `uptime_str 00:00:57`（`kit/logs/ctl-YYYYMMDD_HHMMSS.log` 名から算出） / `logs` 8 行 |
+| メトリクス | **idle でも** `prompt 2,150.0 T/s` / `decode 161.3 T/s`（累計 counter 平均へのフォールバック。2026-12-06 実測・vision 検証と streambench 込みの平均）、`requests_running 0` / `requests_waiting 0` / `kv_cache_usage_pct 1.23`。生成中は `llamacpp:prompt_tokens_seconds` / `predicted_tokens_seconds` のゲージがそのまま出る |
+| `GET /api/vllm/cline?profile=qwen3vl` | `http://192.168.0.34:8095/v1/` / `qwen3-vl-8b` / **`supports_images: true`** / context 131072 / temperature 0.7 / `decision_only false` |
+| `bridge params qwen3vl` | `engine llamacpp` / `weights_ready yes` / `running yes` / `api_key` 空 / `context_length 131072` |
+| 排他切替 | `_mc_unload` が qwen3vl を検出して停止（:8095 解放・VRAM 29,925 → 10,884 MiB）→ `qwen3vl` 起動 → 待機 → Cline 情報表示まで完走。`llm` 一覧は 6 行目で `[起動中]` |
+
+### 反映も MainPID kill + `Restart=always`（sudo 不要）
+
+`sudo` が対話認証を要求するので 2026-11-28 / 2026-12-05 節と同じ手順を採った:
+`systemctl show -p MainPID --value dgx-spark-api` → **344** を `kill -TERM` →
+`RestartSec=5` で自動再起動（**新 PID 266602**・`is-active` = active・:8090 LISTEN）。
+unit は `KillMode=process` なので、同じ cgroup 配下で `setsid` 起動していた llama-server は
+巻き込まれず生存（再起動後に `/health` = `{"status":"ok"}` を実測）。`api/restart_service.sh` は使っていない。
+
