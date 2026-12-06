@@ -132,7 +132,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
    - Web UI から稼働モデルを切替(サーバ側で既存の切替スクリプトを呼ぶ)
    - 既存スクリプト参照: `/home/cliclie/llm/compose/switch_models.sh`(参照のみ。調査フェーズでは実行しない)
    - WSL2 は docker compose を使わないため、汎用ランチャー
-     `/home/cliclie/llm/script/model-ctl.sh`(15 モードを VRAM 排他切替)を呼ぶ
+     `/home/cliclie/llm/script/model-ctl.sh`(6 モードを VRAM 排他切替)を呼ぶ
 4. **稼働モデルに与えているパラメータ値の表示・編集**
    - コンテキストサイズ等のパラメータ値を表示
    - 一部項目は編集可能。編集後はコンテナを再作成して反映
