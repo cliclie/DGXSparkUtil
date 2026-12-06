@@ -100,6 +100,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = WhitebearATOM1)](#qwen4-35b-a3b-qwen4exl3_5p13--port-8037-反映とサーマルガードのコンテナ名-2026-12-05--本機--whitebearatom1)
 - [basalt の prefill がキャッシュ命中率ぶん過大表示 (2026-12-05 / 本機 = Whitebear2026-WSL)](#basalt-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-05--本機--whitebear2026-wsl)
 - [2026-12-06 更新の WSL 反映: qwen3vl（Qwen3-VL-8B・画像識別 / port 8095）追加](#2026-12-06-更新の-wsl-反映-qwen3vlqwen3-vl-8b画像識別--port-8095追加本機--whitebear2026-wsl)
+- [2026-12-07 更新の WSL 反映: basaltQ4（Qwen4-35B-A3B / port 8096・ctx 1M）追加と basalt メトリクスの順序修正](#2026-12-07-更新の-wsl-反映-basaltq4qwen4-35b-a3b--port-8096ctx-1m追加と-basalt-メトリクスの順序修正本機--whitebear2026-wsl)
 
 
 
@@ -6654,4 +6655,61 @@ profile が対応する。**API の model id（`--alias`）は `qwen3-vl-8b` で
 `RestartSec=5` で自動再起動（**新 PID 266602**・`is-active` = active・:8090 LISTEN）。
 unit は `KillMode=process` なので、同じ cgroup 配下で `setsid` 起動していた llama-server は
 巻き込まれず生存（再起動後に `/health` = `{"status":"ok"}` を実測）。`api/restart_service.sh` は使っていない。
+
+
+## 2026-12-07 更新の WSL 反映: basaltQ4（Qwen4-35B-A3B / port 8096・ctx 1M）追加と basalt メトリクスの順序修正（本機 = Whitebear2026-WSL）
+
+`~/llm` の basalt が **0.7.0** になり、**Qwen4-35B-A3B（`basaltq4`・port 8096・ctx 1,048,576）** が
+7 本目のモードとして増えた。エンジン更新（27B の `kv=nvfp4` 必須化・FN の `max-running: 1` 既定化）と
+1M 採用の全容は `~/llm/basalt-kit/README.md`／`~/llm/basalt-kit/bench/2026-12-07-qwen4/REPORT.md`。
+**DGXSparkUtil 側の変更は 2 ファイル**（`modelctl.py` も `front/` も無変更＝一覧は bridge list 由来）。
+
+### 変更点
+
+- `api/wsl_modelctl_bridge.sh`
+  - `_mc_engine_of()`: `basaltfn|basalt27b` → **`basaltfn|basalt27b|basaltq4`**（engine `basalt`）。
+    未追加だと `unknown` に落ち、`_modelctl_metrics()` がログ解析経路に回って metrics が全 null になる
+    （2026-12-07 に実際にその経路を踏んだため修正）。
+- `api/vllm.py`
+  - `CLINE_MODEL_TABLE` に **`basaltq4`**（`images=True` / `context_max=1048576` / `temperature=1.0`、
+    `max_output_*` は他 basalt モードと同じ 8192 / 32768）。`context_recommended` / `context_max` の
+    実値は bridge の `context_length`（= config の `models[0].max-context`）が優先される。
+  - 既存 basalt 2 モードのヘッダコメントを 0.7.0 の実態に更新（3 モード・27B は `kv=nvfp4` 必須化）。
+  - **`_basalt_metrics()` の順序バグ修正**: `requests[]` は **新しいものが先頭**（2026-12-07 実測:
+    `r_0007 → r_0003` の time 降順）。従来は `reqs[-1]`（末尾）を確定値にしていた。0.6.x までは
+    requests が 1 エントリしか残らず偶然一致していたが、**0.7.0 は複数保持するので末尾＝最古**＝
+    監視タブに古いリクエストの速度が出ていた。→ `time` 降順に並べ直し、**値を持つ最新エントリ**を
+    採用するよう変更（中断リクエストは `decode_tok_s` / `prompt_ms` / `ttft_s` が全て null なので飛ぶ）。
+  - `_cline_config_modelctl()`: basalt 系プロフィールだけ `reasoning_effort_options` に **`Max`** を追加。
+    0.7.0 の `--reasoning-effort` choices は `none/low/medium/high/xhigh/max`（実測: `medium`・`xhigh`・
+    `max` すべて HTTP 200、無効値は 400 `unknown reasoning effort 'bogus': use none, low, medium, high or max`）。
+    compose 分岐（2437 行付近）は他エンジン（vLLM/hibana）既定なので**変更しない**。
+
+### 実測（`http://localhost:8090` へ HTTP 確認・反映は MainPID kill + `Restart=always`）
+
+| 項目 | 値 |
+|---|---|
+| API 反映 | 旧 MainPID **301** → `kill -TERM` → 新 MainPID **501749**（`is-active=active`・:8090 LISTEN・`/api/vllm/status` 200） |
+| `GET /api/vllm/status` | `containers` **7 件**（`swift40` / `strataq3` / `clef` / `basaltfn` / `basalt27b` / `basaltq4` / `qwen3vl`。`basaltq4` のみ running・engine `basalt`） |
+| `active`（basaltq4） | `port 8096` / `model_name qwen4-35b-a3b-basalt-nvfp4` / `health true` / `uptime_str 00:00:41`（`basalt-kit/logs/ctl-20261207_075206.log` の名前から算出） |
+| メトリクス（修正後） | `decode 507.1 T/s` / `ttft 0.12 s` / `e2e 0.5 s` / `spec_accept_rate_pct 93.2` / `requests_running 0` — `requests[0].id` と突き合わせて**最新値**であることを確認 |
+| `GET /api/vllm/cline` | `http://192.168.0.34:8096/v1/` / `qwen4-35b-a3b-basalt-nvfp4` / `supports_images true` / context **1048576** / max_output 8192・32768 / temperature 1.0 / effort 6 段階 / `decision_only false` |
+| 稼働なしの `/api/vllm/cline` | **409**（`稼働中のモデルがありません`）＝従来どおり |
+| 3 モード横断 | `basaltfn`（8093・ctx 262144・`expert_cache_hit_pct` 80.4 等が出る）／`basalt27b`（8094・ctx 262144・`kv=nvfp4`・decode 302.9）／`basaltq4`（8096・ctx 1048576）で `get_cline_config()` と metrics を実測、`bridge params` の `context_length` も夫々一致 |
+| `bridge unload` | basaltq4 を検出して停止 → `ports free`・VRAM 2,462 MiB（他プロセスのみ） |
+
+### 注意: uptime は model-ctl 経由起動が前提（直接 `start-*.sh` だと誤表示）
+
+`_mc_latest_log` が返す `logs/ctl-<ts>.log` のファイル名を起動時刻に使うため、
+`start-q4.sh` を**直接** `setsid nohup` で起動すると新しい ctl ログが作られず、**古いログ名から
+uptime を算出して誤表示**する（2026-12-07 実測: 直接起動で `21:48:44`、`bridge switch basaltq4`
+経由なら `00:00:41`）。Web UI・`basaltQ4` コマンド（model-ctl 経由）を使う運用では発生しない。
+
+### basalt 側の同時修正（`~/llm`・2026-12-07）
+
+`llm` 一覧が `_mc_mode_switch_cmd()` / `_mc_mode_short()` のハードコードなので、`basaltq4` を
+両方に追加（未追加時はコマンド名も説明も空の 1 行になっていた）。`_mc_mode_label` /
+`_mc_mode_port` / `_mc_mode_dir` / `_mc_mode_ready` / `_mc_mode_ctx_conf`（`basalt*` 網羅）は
+既に汎用で、bridge の `params basaltq4` は `context_length 1048576` と
+`model_name qwen4-35b-a3b-basalt-nvfp4` を返す。
 

@@ -1261,7 +1261,7 @@ def _strata_metrics(base: str, log_text: str) -> dict:
 def _basalt_metrics(base: str) -> dict:
     """basalt のメトリクス: /metrics (JSON) を vLLM と同じ構造にマップする。
 
-    basalt 0.5.7 の /metrics は Prometheus ではなく JSON を返す (2026-11-28 実測):
+    basalt の /metrics は Prometheus ではなく JSON を返す (2026-11-28 実測):
       {"engine":   {"model","version","quant","kv","spec","drafter",
                     "gpu_weight_bytes","host_weight_bytes","expert_total",...},
        "live":     {"state","load","queued","slots":{"total","active","queue_depth"},
@@ -1269,7 +1269,7 @@ def _basalt_metrics(base: str) -> dict:
                     "prefill_tok_s_mean",...},
        "requests": [{"id","prompt_tokens","output_tokens","prompt_ms","decode_tok_s",
                      "ttft_s","duration_s","hit_rate","pcie_share","reused",
-                     "drafts_offered","drafts_accepted","draft_len","finish"}, ...],
+                     "drafts_offered","drafts_accepted","draft_len","finish","time"}, ...],
        "totals":   {"requests","prompt","reused","written","prompt_ms","decode_ms",...},
        "hardware": {"gpus":[{"util","mem_used","mem_total","temp","power",
                              "expert_slots","pcie_rx_mb",...}],
@@ -1287,8 +1287,13 @@ def _basalt_metrics(base: str) -> dict:
         d = {}
     live = d.get("live") or {}
     slots = live.get("slots") or {}
-    reqs = d.get("requests") or []
-    last = reqs[-1] if reqs and isinstance(reqs[-1], dict) else {}
+    reqs = [r for r in (d.get("requests") or []) if isinstance(r, dict)]
+    # requests[] は **新しいものが先頭** (2026-12-07 実測: id r_0007 → r_0003 の降順、time も降順)。
+    # 0.6.x までは 1 エントリしか残らず reqs[-1] でも偶然一致していたが、0.7.0 は複数保持するため
+    # 末尾は最古のリクエストになる。time 降順に並べ直し、値を持つ最初のエントリを確定値に使う
+    # (中断リクエストは decode_tok_s / prompt_ms / ttft_s が全て null なので飛ぶ)。
+    reqs.sort(key=lambda r: r.get("time") or 0, reverse=True)
+    last = next((r for r in reqs if r.get("decode_tok_s") or r.get("prompt_ms") or r.get("ttft_s")), {})
 
     running = slots.get("active")
     if running is None:
@@ -2250,13 +2255,14 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.7,
     },
-    # --- basalt 0.5.7（WSL modelctl・2026-11-28 追加）-------------------------
-    # 2 モードは独立プロセス・独立ポート（basaltfn 8093 / basalt27b 8094）。
-    # 画像は両モード対応（/health の images: true、/v1/models の input_modalities に
+    # --- basalt 0.7.0（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4 追加）-----
+    # 3 モードは独立プロセス・独立ポート（basaltfn 8093 / basalt27b 8094 / **basaltq4 8096**）。
+    # 画像は全モード対応（/health の images: true、/v1/models の input_modalities に
     # image、起動ログ vision=gpu0 を実測）。動画は FFmpeg ライブラリ欠如で off。
     # temperature 1.0 / top_p 0.95 / top_k 20 は pack の既定（起動ログで実測）。
     # context は config の models[0].max-context を model-ctl.sh が返すため
-    # context_max はフォールバック値。
+    # context_max はフォールバック値（27B は 0.7.0 で kv=nvfp4 が必須になり 262,144 を維持、
+    # q4 は native 1M を採用 → 1,048,576）。
     "basaltfn": {
         "images": True,
         "context_max": 262144,
@@ -2267,6 +2273,13 @@ CLINE_MODEL_TABLE = {
     "basalt27b": {
         "images": True,
         "context_max": 262144,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,
+    },
+    "basaltq4": {
+        "images": True,
+        "context_max": 1048576,
         "max_output_recommended": 8192,
         "max_output_max": 32768,
         "temperature": 1.0,
@@ -2331,6 +2344,11 @@ def _cline_config_modelctl(active: dict) -> dict:
     # kit/.env の UB（16,384＝実効入力上限）を返すため、追加パースは不要。
     decision_only = False
     reasoning_options = ["None", "Low", "Medium", "High", "XHigh"]
+    # basalt 0.7.0 の --reasoning-effort choices は none/low/medium/high/xhigh/max
+    # （2026-12-07 実測: medium・xhigh・max すべて HTTP 200、無効値は 400
+    #   "unknown reasoning effort 'bogus': use none, low, medium, high or max"）
+    if profile.startswith("basalt"):
+        reasoning_options = ["None", "Low", "Medium", "High", "XHigh", "Max"]
     if profile == "clef":
         decision_only = bool(_clef_models_info(port).get("decisions"))
         reasoning_options = ["None"]
