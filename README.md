@@ -101,6 +101,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [basalt の prefill がキャッシュ命中率ぶん過大表示 (2026-12-05 / 本機 = Whitebear2026-WSL)](#basalt-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-05--本機--whitebear2026-wsl)
 - [2026-12-06 更新の WSL 反映: qwen3vl（Qwen3-VL-8B・画像識別 / port 8095）追加](#2026-12-06-更新の-wsl-反映-qwen3vlqwen3-vl-8b画像識別--port-8095追加本機--whitebear2026-wsl)
 - [2026-12-07 更新の WSL 反映: basaltQ4（Qwen4-35B-A3B / port 8096・ctx 1M）追加と basalt メトリクスの順序修正](#2026-12-07-更新の-wsl-反映-basaltq4qwen4-35b-a3b--port-8096ctx-1m追加と-basalt-メトリクスの順序修正本機--whitebear2026-wsl)
+- [2026-12-08 更新の WSL 反映: basaltQ4ML（Qwen4 Multilingual-Fix 焼き込み pack・port 8096 を共有）追加](#2026-12-08-更新の-wsl-反映-basaltq4mlqwen4-multilingual-fix-焼き込み-pack・port-8096-を共有追加本機--whitebear2026-wsl)
 
 
 
@@ -133,7 +134,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
    - Web UI から稼働モデルを切替(サーバ側で既存の切替スクリプトを呼ぶ)
    - 既存スクリプト参照: `/home/cliclie/llm/compose/switch_models.sh`(参照のみ。調査フェーズでは実行しない)
    - WSL2 は docker compose を使わないため、汎用ランチャー
-     `/home/cliclie/llm/script/model-ctl.sh`(6 モードを VRAM 排他切替)を呼ぶ
+     `/home/cliclie/llm/script/model-ctl.sh`(8 モードを VRAM 排他切替)を呼ぶ
 4. **稼働モデルに与えているパラメータ値の表示・編集**
    - コンテキストサイズ等のパラメータ値を表示
    - 一部項目は編集可能。編集後はコンテナを再作成して反映
@@ -6712,4 +6713,51 @@ uptime を算出して誤表示**する（2026-12-07 実測: 直接起動で `21
 `_mc_mode_port` / `_mc_mode_dir` / `_mc_mode_ready` / `_mc_mode_ctx_conf`（`basalt*` 網羅）は
 既に汎用で、bridge の `params basaltq4` は `context_length 1048576` と
 `model_name qwen4-35b-a3b-basalt-nvfp4` を返す。
+
+
+## 2026-12-08 更新の WSL 反映: basaltQ4ML（Qwen4 Multilingual-Fix 焼き込み pack・port 8096 を共有）追加（本機 = Whitebear2026-WSL）
+
+`~/llm` の basalt に **8 本目のモード `basaltq4ml`** が増えた。`LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA`
+（r=37・alpha=37・`target_modules=["lm_head"]`）を `basaltQ4` と同一起点の pack の **`head_i8`
+（出力ヘッドの int8 行）に焼き込んだ**もので、非英語出力の簡体字混入・文字 salad・英単語 slip を抑える。
+basalt には推論時 LoRA が無い（`serve --help` とエンジンフラグ 246 行に LoRA 相当なし、
+`--control-vector-scaled` は docs 上 **Flash-Next only**、`grep -ril lora docs serve tools` = 0 件）ため、
+焼き込み済み pack（`pierpaolo/Qwen4-35B-A3B-NVFP4-mlfix-Basalt` / 34,396,850,335 B /
+SHA-256 `cc61c59f…626394`）を使う。全容と品質実測は `~/llm/basalt-kit/bench/2026-12-08-qwen4-mlfix/REPORT.md`。
+**DGXSparkUtil 側の変更は 2 ファイル**（`modelctl.py` と `front/` は無変更＝一覧は bridge list 由来）。
+
+### 変更点
+
+- `api/wsl_modelctl_bridge.sh`
+  - `_mc_engine_of()`: `basaltfn|basalt27b|basaltq4` → **`|basaltq4ml`** を追加（engine `basalt`）。
+    未追加だと `unknown` に落ちて `_modelctl_metrics()` がログ解析経路に回り metrics が全 null になる
+    （2026-12-07 と同じ落とし穴）。
+- `api/vllm.py`
+  - `CLINE_MODEL_TABLE` に **`basaltq4ml`**（`images=True` / `context_max=1048576` / `temperature=1.0` /
+    `max_output_*` は 8192・32768 ＝ `basaltQ4` と同じ。差は `head_i8` の中身だけで設定は同一）。
+  - basalt のヘッダコメントを 4 モード化（`basaltq4` と `basaltq4ml` は **8096 を共有**）。
+- WSL 側（`~/llm/script/model-ctl.sh`）: `_mc_basalt_running()` を追加。**port を共有する 2 モードの
+  稼働判定を listener の `--config` パスで行う**（Strata が `/v1/models` の id で判別するのと同じ役割）。
+  `_mc_mode_up` と `_mc_launch` の自分判定がこれを使うため、`status` / `active` / 排他告知が
+  正しいモード名になる。
+
+### 実測（`http://localhost:8090` へ HTTP 確認・反映は MainPID kill + `Restart=always`）
+
+| 項目 | 値 |
+|---|---|
+| API 反映 | 旧 MainPID **309** → `kill -TERM` → 新 MainPID **253759**（`is-active=active`・`/api/platform` 200） |
+| `GET /api/vllm/status` | `containers` **8 件**（`swift40` / `strataq3` / `clef` / `basaltfn` / `basalt27b` / `basaltq4` / **`basaltq4ml`** / `qwen3vl`）。`basaltq4ml` の engine は `basalt`・`ready=true` |
+| basaltq4ml 起動時 | `running` は **`["basaltq4ml"]` のみ**（`basaltq4` は立たない）／`active` = port **8096**・`model_name` **`qwen4-35b-a3b-mlfix`**・health true・`uptime_str 00:01:46` |
+| メトリクス | 生成 1 本後に `decode 333.9 T/s`・`ttft 0.19 s`・`e2e 0.7 s`・`spec_accept_rate_pct 40.35`（`requests[]` 最新採用は 2026-12-07 の修正どおり） |
+| `GET /api/vllm/cline` | `http://192.168.0.34:8096/v1/`・`qwen4-35b-a3b-mlfix`・`supports_images true`・context **1048576**・max_output 8192 / 32768・temperature **1.0**・effort 6 段階（`Max` 含む） |
+| 排他告知 | `basaltq4ml` 起動中に `switch basaltq4` → 「既に …Multilingual-Fix… が起動中です」＋ Cline 情報を表示して停止 → 切替成功（id `qwen4-35b-a3b-basalt-nvfp4`） |
+| 停止 | `bridge stop basaltq4ml` → port 8096 free・`status` の running 0 件（モデルは巻き込まれず API のみ再起動） |
+
+### 注意: API 再起動を忘れると cline だけ古い値になる
+
+`CLINE_MODEL_TABLE` は常駐プロセスが読むので、**再起動しないと新モードの行が効かず**
+`supports_images false` / `temperature 0.6`（既定フォールバック）になる（2026-12-08 実測: kill 前は
+`false / 0.6`、再起動後は `true / 1.0`）。`context_max` は bridge の `context_length` が優先されるため
+差異が見えにくく、気づきにくい。
+
 

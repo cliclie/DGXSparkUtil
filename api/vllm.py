@@ -2255,8 +2255,12 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.7,
     },
-    # --- basalt 0.7.0（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4 追加）-----
-    # 3 モードは独立プロセス・独立ポート（basaltfn 8093 / basalt27b 8094 / **basaltq4 8096**）。
+    # --- basalt 0.7.1（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
+    #     2026-12-08 に basaltQ4ML を追加）---------------------------------------
+    # 4 モードは独立プロセス（basaltfn 8093 / basalt27b 8094 / **basaltq4・basaltq4ml は 8096 を共有**）。
+    # basaltq4ml は basaltq4 と同じ NVFP4 pack に Multilingual-Fix LoRA（lm_head のみ・r=37）を
+    # head_i8 へ焼き込んだもの。量子化フォーマットと形状が同一なので context / temperature は
+    # basaltq4 と同じ（検証記録: ~/llm/basalt-kit/bench/2026-12-08-qwen4-mlfix/REPORT.md）。
     # 画像は全モード対応（/health の images: true、/v1/models の input_modalities に
     # image、起動ログ vision=gpu0 を実測）。動画は FFmpeg ライブラリ欠如で off。
     # temperature 1.0 / top_p 0.95 / top_k 20 は pack の既定（起動ログで実測）。
@@ -2278,6 +2282,13 @@ CLINE_MODEL_TABLE = {
         "temperature": 1.0,
     },
     "basaltq4": {
+        "images": True,
+        "context_max": 1048576,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,
+    },
+    "basaltq4ml": {
         "images": True,
         "context_max": 1048576,
         "max_output_recommended": 8192,
