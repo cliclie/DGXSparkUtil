@@ -54,7 +54,7 @@ _mc_engine_of() {
         strataq3)                     printf 'strata' ;;
         clef)                         printf 'llamacpp' ;;   # llama-server（decision 専用・vllm.py の _clef_metrics 経路）
         qwen3vl)                         printf 'llamacpp' ;;   # llama-server（vision chat・vllm.py の _llamacpp_log_metrics 経路）
-        basaltfn|basalt27b|basaltq4)  printf 'basalt' ;;     # basalt 0.7.0（/metrics は JSON・vllm.py の _basalt_metrics 経路）
+        basaltfn|basalt27b|basaltq4)  printf 'basalt' ;;     # basalt 0.7.1（/metrics は JSON・vllm.py の _basalt_metrics 経路）
         *)                            printf 'unknown' ;;
     esac
 }
