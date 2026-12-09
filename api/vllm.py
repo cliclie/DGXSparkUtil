@@ -2255,8 +2255,9 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.7,
     },
-    # --- basalt 0.7.1（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
-    #     2026-12-08 に basaltQ4ML を追加）---------------------------------------
+    # --- basalt 0.7.2（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
+    #     2026-12-08 に basaltQ4ML を追加 / 2026-12-10 に 0.7.2 へ更新し 4 モードの
+    #     max-running を config に明示＝fn 1・27B/q4/q4ml 2。監視側のコード変更なし）---
     # 4 モードは独立プロセス（basaltfn 8093 / basalt27b 8094 / **basaltq4・basaltq4ml は 8096 を共有**）。
     # basaltq4ml は basaltq4 と同じ NVFP4 pack に Multilingual-Fix LoRA（lm_head のみ・r=37）を
     # head_i8 へ焼き込んだもの。量子化フォーマットと形状が同一なので context / temperature は
