@@ -104,6 +104,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [2026-12-08 更新の WSL 反映: basaltQ4ML（Qwen4 Multilingual-Fix 焼き込み pack・port 8096 を共有）追加](#2026-12-08-更新の-wsl-反映-basaltq4mlqwen4-multilingual-fix-焼き込み-pack・port-8096-を共有追加本機--whitebear2026-wsl)
 - [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--whitebearatom1)
 - [実装メモ(2026-12-11)](#実装メモ2026-12-11)
+- [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--whitebearatom1)
 
 
 
@@ -6976,3 +6977,36 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
   （20 件・1024 次元・26.10 vs 26.09 直接比較）。`api/rag.py` の監視経路はイメージ版に依存しないため挙動変更なし。
 - 教訓（llm 側・共有）: 埋め込み互換テストの busy チェックは LLM コンテナ名のみを見る。**docker build の並行実行は
   GB10 統一メモリで vLLM プロファイリング Assertion を引き起こす**ため、ビルドと GPU 受け入れテストは並行させないこと。
+
+## Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)
+
+`~/llm` 側で **Qwen3.8-Flash-Next（FastQ-RHT16）を Infernix GB10 フォーク
+（eugene-kamenev/Infernix-dgx-spark-gb10 @ 89497340・GB10 sm_121a ネイティブ）** でサーブする新プロファイル
+`qwen38flashnextinfernix`（ポート 8038・1M ctx = YaRN factor 4・k8v4 KV）を追加した。本リポジトリには
+それに対応するモニタリング／Cline 設定を反映した。正本記録は `~/llm/docs/plan-20261211-infernix-gb10.md`
+（同日 A/B 全数・判定含む: decode 94.28 T/s = ベースライン同日 42.47 の 2.22 倍）。
+
+### 変更したファイル
+
+| ファイル | 変更 |
+|---|---|
+| `api/vllm.py` | ① `_engine_kind()` に `infernix_` 接頭辞検出追加 ② `_infernix_metrics()` 新規: prefill=`rate(infernix_prefill_tokens_total)`（キャッシュ命中分は元々除外＝front の prefill 定義と一致）/ decode=`rate(infernix_generation_tokens_total)` / TTFT・e2e=`infernix_time_to_first_token_seconds`・`infernix_request_duration_seconds` のヒストグラム平均 / KV%=`infernix_device_kv_{used,capacity}_pages` / preemptions・running・waiting。カウンタは**処理中に増加**するため差分/dt で真値（完了バースト問題なし・vLLM/Hibana/TensorFold と違う）。prev スロットはプロファイル単位（`inf_ts_<profile>` 等） ③ 種別分岐に `elif kind == "infernix"` ④ `CLINE_MODEL_TABLE` に `qwen38flashnextinfernix`（images True / context_max 1048576 / max_output 8192・32768 / temperature 1.0） |
+| `api/thermal_guard.sh` | `CONTAINERS` 既定リストに `infernix-flashnext` 追加（unit が `THERMAL_CONTAINERS` を注入していないことを確認済み → スクリプト既定が有効。反映は `sudo systemctl restart thermal-guard`） |
+| `README.md` | 本節 + 目次の追加のみ |
+
+### 監視・運用メモ
+
+- プロファイル一覧は `_load_profiles()` が compose を regex 動的パース（profiles + container_name +
+  ports ホスト側）するため、新サービスは bridge `8038:8080` 定義で自動包含（`/api/vllm/status` の
+  containers への出現を確認済み）。`model_registry.py` 側も ctx 導出フラグに `--max-context` を追加済み
+  （llm 側・一覧表示 1048576）。
+- **サーブ中モデル名**は `/v1/models` の `qwen3.8_flashnext_infernix`（`--model-id`）→ ヘッダの
+  プルダウン／Cline 設定値は自動追随。ベース URL は既存どおり `http://<host>.local:8038/v1/`・認証なし。
+- **リクエスト側 top_k は [0,20] 限定**（外は 400 `invalid_request_error`）。Cline 設定の temperature
+  1.0 他はエンジン既定（top-p 0.9 / top-k 20 / min-p 0.1）と整合。
+- **thinking は API から off にできない**（`enable_thinking` off/none はチャットテンプレートエラー）→
+  起動フラグ（`--reasoning-effort` / `THINKING_FLAG=--no-thinking`・compose 側）でのみ制御。
+- 排他運用: `switch_models.sh` の managed_containers に `infernix-flashnext` を追加済み（llm 側）。
+  起動ゲート NEED_GIB=85（重み device 常駐 68.8 GiB + KV k8v4 11.0 GiB + workspace）。稼働中
+  MemAvailable は 12.8〜16.6 GB と薄いため **RAG embedding との同窓起動は不可**。
+- 再起動コマンド: `sudo systemctl restart dgx-spark-api`（vllm.py 変更時・今回実施済み）。

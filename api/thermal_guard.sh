@@ -99,7 +99,7 @@ LOCK_CRIT="${THERMAL_LOCK_CRIT_MHZ:-1000}"
 #   **このリストは効かない**（Qwen4 も温度だけで守られる）。リストが実際に照合されるのは
 #   非 groups 分岐 `loop_clock`（L423 で `docker ps` の名前と完全一致）＝
 #   `THERMAL_GROUPS` 未設定の機（atom2 等）だけ。両機同一スクリプトなので更新は残す。
-CONTAINERS="${THERMAL_CONTAINERS-tabbyapi-flashnext-4p05 tabbyapi-qwen4-4p17 tabbyapi-qwen4-5p13 hibana-flashnext llama-qwen38-27b-hermes}"
+CONTAINERS="${THERMAL_CONTAINERS-tabbyapi-flashnext-4p05 tabbyapi-qwen4-4p17 tabbyapi-qwen4-5p13 hibana-flashnext llama-qwen38-27b-hermes infernix-flashnext}"  # 2026-12-11: infernix-flashnext（8038）追加
 [ -z "${THERMAL_CONTAINER:-}" ] || CONTAINERS="$THERMAL_CONTAINER"
 # 監視間隔: GB10 の温度上昇は 0.4℃/秒なので 2 秒で十分。R9700 は電力切替の応答が
 # 速いので 1 秒 (解放の 2 秒判定を 2 サンプルで見る)。

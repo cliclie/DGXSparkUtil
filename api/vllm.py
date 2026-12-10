@@ -471,6 +471,8 @@ def _engine_kind(base: str) -> tuple[str, str]:
         kind = "tensorfold"
     elif any(k.startswith("hibana_") for k in pm):
         kind = "hibana"
+    elif any(k.startswith("infernix_") for k in pm):
+        kind = "infernix"
     elif c["last"]:
         # 混雑で /metrics が空 (TabbyAPI は平常時も 404 で空)。種別が既知なら
         # serviceinfo / /v1/models を叩かずに前回種別を返す (10 秒後に再試行)
@@ -1090,6 +1092,46 @@ def _hibana_metrics(pm: dict, base: str = "") -> dict:
             _prev_metrics["generation_hb"] = pm.get("hibana_decode_tokens", _prev_metrics["generation_hb"])
         m["prompt_tokens_per_s"] = pre
         m["generation_tokens_per_s"] = dec
+def _infernix_metrics(pm: dict, base: str = "", profile: str = "") -> dict:
+    """Infernix GB10 フォークの /metrics を vLLM と同じ構造にマッピングする（2026-12-11 追加）。
+
+    eugene-kamenev/Infernix-dgx-spark-gb10（GB10 sm_121a ネイティブフォーク）。/metrics は
+    Prometheus 形式（infernix_ 接頭辞・HELP/TYPE 付き）で _parse_vllm_metrics がそのまま読める
+    （ラベル除去・_total 合算）。系列名はフォークの docs/serving.md「Live metrics」と
+    実機実測（2026-12-11・89497340・FastQ-RHT16・1M ctx）based。
+
+    スループット: prompt/generation のトークンカウンタは**処理中に増加する**（prompt tokens は
+    初期バインド時・generation は出力コミット時に加算）ため vLLM/Hibana/TensorFold の
+    「完了時一括加算」と違い、素の差分/dt（_tps_of）で完了バーストなく真値が出る。
+    prefill_tokens_total はキャッシュ命中分を含まない（cached は prompt_tokens_cached_total で
+    別計上）ため、front の「prefill 定義（キャッシュ命中分は分子から除外）」と一致する。
+    dt は _metrics_ts（/metrics 本文の取得時刻と組）を使う — hibana/tensorfold と同じ流儀。
+    prev スロットはプロファイル単位（inf_ts_<profile> 等・併走対応の vllm スロットと同じ分離）。
+    """
+    slot = profile or "default"
+    kv_used = pm.get("infernix_device_kv_used_pages")
+    kv_cap = pm.get("infernix_device_kv_capacity_pages")
+    m = {
+        "requests_running": pm.get("infernix_requests_running"),
+        "requests_waiting": pm.get("infernix_requests_waiting"),
+        "kv_cache_usage_pct": (kv_used / kv_cap * 100.0 if kv_used is not None and kv_cap else None),
+        "e2e_latency_s": _hist_avg(pm, "infernix_request_duration_seconds"),
+        "ttft_s": _hist_avg(pm, "infernix_time_to_first_token_seconds"),
+        "num_preemptions": pm.get("infernix_preemptions_total"),
+    }
+    if "infernix_prefill_tokens_total" in pm or "infernix_generation_tokens_total" in pm:
+        now = _metrics_ts.get(base, time.time())
+        pre = _tps_of(f"inf_prompt_{slot}", "infernix_prefill_tokens_total", pm, now, f"inf_ts_{slot}")
+        gen = _tps_of(f"inf_gen_{slot}", "infernix_generation_tokens_total", pm, now, f"inf_ts_{slot}")
+        _prev_metrics[f"inf_ts_{slot}"] = now
+        _prev_metrics[f"inf_prompt_{slot}"] = pm.get(
+            "infernix_prefill_tokens_total", _prev_metrics.get(f"inf_prompt_{slot}")
+        )
+        _prev_metrics[f"inf_gen_{slot}"] = pm.get(
+            "infernix_generation_tokens_total", _prev_metrics.get(f"inf_gen_{slot}")
+        )
+        m["prompt_tokens_per_s"] = pre
+        m["generation_tokens_per_s"] = gen
     return m
 
 
@@ -1765,6 +1807,13 @@ def _active_state(profile: str, info: dict, st: dict) -> dict:
         # 同上: prev を保つため _reset_token_state() は呼ばない
         _reset_tabby_state()
         active["metrics"] = _hibana_metrics(pm, base)
+    elif kind == "infernix":
+        # Infernix GB10 フォーク（eugene-kamenev/Infernix-dgx-spark-gb10・2026-12-11 追加）。
+        # /metrics は Prometheus 形式（infernix_ 接頭辞）。カウンタは処理中に増加するため
+        # 差分/dt で真値が出る（系列マッピングは _infernix_metrics 参照）。
+        # 同上: prev を保つため _reset_token_state() は呼ばない
+        _reset_tabby_state()
+        active["metrics"] = _infernix_metrics(pm, base, profile)
     elif kind == "tabby":
         # TabbyAPI: /metrics が 404 → docker logs のリクエスト毎統計を解析。
         # ログ解析なのでモデルの HTTP が塞がっているときも値が取れる (混雑時に強い)
@@ -2536,6 +2585,25 @@ CLINE_MODEL_TABLE = {
         # なので recommended は 8192 が下限。
         "images": False,
         "context_max": 262144,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,
+    },
+    # --- Infernix GB10 フォーク専用（2026-12-11 追加 / qwen38flashnextinfernix / 8038）---
+    # eugene-kamenev/Infernix-dgx-spark-gb10 @ 89497340（GB10 sm_121a ネイティブフォーク・
+    # Apache-2.0）。重み: eugene-kamenev/Qwen3.8-Flash-Next-NVIDIA-FP4-Local-Infernix-FastQ
+    # （FastQ-RHT16・artifact 70.0 GiB + ngram volume 27.1 GiB）。
+    # context_max 1,048,576 = --max-context 1048576 --rope-yarn-factor 4（ネイティブ
+    # 262,144 × 4・Phase 0 実測で capacity 1,048,640 tok を確認）。compose command のフラグは
+    # --max-context で _command_flag_value のフラグ一覧に無い → 表値がそのまま使われる。
+    # images True（--vision・実測）。temperature 1.0 = エンジン既定（top-p 0.9 / top-k 20 /
+    # min-p 0.1）。**リクエスト側 top_k は [0,20] 限定**（外は 400・実測）。
+    # max_output_max 32768 = --default-max-tokens 32768（技術上限は 1,048,576 − prompt_tokens）。
+    # thinking は API から off にできない（enable_thinking off/none はテンプレートエラー）→
+    # サーバー側フラグ（--reasoning-effort / THINKING_FLAG=--no-thinking）のみ。
+    "qwen38flashnextinfernix": {
+        "images": True,
+        "context_max": 1048576,
         "max_output_recommended": 8192,
         "max_output_max": 32768,
         "temperature": 1.0,
