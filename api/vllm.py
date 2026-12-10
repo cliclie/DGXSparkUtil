@@ -2501,7 +2501,10 @@ CLINE_MODEL_TABLE = {
     # **両者の推奨値が一致するため 1 エントリにする**（dict キーの重複は片方が黙って
     # 上書きされるため分けない）。
     # 画像識別用（CCV = CresomeComicViewer が data URI の画像 1 枚 + 24 tok 前後の分類を
-    # 要求、タイムアウト 8 秒）。/v1/models の architecture.input_modalities =
+    # 要求、タイムアウト 8 秒）。エンジン実体は WSL 側 clef と同一の **llama.cpp b13154 CUDA**
+    # ビルドを共用し、port だけ 8095 で独立（VRAM 排他・2026-12-11 に b12180 → b13154 へ更新、
+    # `systemone_test.py --compare` の最大絶対差 0.0004 と `vision_test.py` 3/3 全正答で検証済み）。
+    # /v1/models の architecture.input_modalities =
     # ["text","image","video"] は WSL 側で実測済み。Instruct 版のため **thinking は存在しない**
     # （chat_template に enable_thinking 分岐なし）。temperature 0.7 は Qwen 公式 Instruct 推奨
     # （top_p 0.8 / top_k 20 / presence_penalty 1.5 併用）。
