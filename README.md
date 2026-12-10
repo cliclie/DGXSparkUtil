@@ -103,6 +103,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [2026-12-07 更新の WSL 反映: basaltQ4（Qwen4-35B-A3B / port 8096・ctx 1M）追加と basalt メトリクスの順序修正](#2026-12-07-更新の-wsl-反映-basaltq4qwen4-35b-a3b--port-8096ctx-1m追加と-basalt-メトリクスの順序修正本機--whitebear2026-wsl)
 - [2026-12-08 更新の WSL 反映: basaltQ4ML（Qwen4 Multilingual-Fix 焼き込み pack・port 8096 を共有）追加](#2026-12-08-更新の-wsl-反映-basaltq4mlqwen4-multilingual-fix-焼き込み-pack・port-8096-を共有追加本機--whitebear2026-wsl)
 - [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--whitebearatom1)
+- [実装メモ(2026-12-11)](#実装メモ2026-12-11)
 
 
 
@@ -6922,3 +6923,28 @@ curl -fsS "localhost:8080/api/vllm/cline?profile=qwen3vl"   # Cline に貼れる
   統合後の `CLINE_MODEL_TABLE` は **28 エントリ・キー重複なし**（basalt 4 キーも生存）を
   `api/venv/bin/python` で確認し、`py_compile` と `import vllm` も通った。
   `front/index.html` / `api/main.py` は競合なし（WSL 側は無変更）。
+## 実装メモ(2026-12-11)
+
+### atom2 推論エンジン更新の反映（radiance 1.0.736 / llama.cpp b13146）
+
+**経緯**: `~/LLM/tools/sec_scan.py` §6 の上流リリース突合（2026-12-07 スキャンで検知）に従い、
+WhitebearATOM2 側（`~/LLM`）の推論エンジンを更新。同一セッション A/B 対測のうえ採用した。
+対測の詳細は `~/LLM/README.md` の「検証結果」節 2026-12-11 記述を正本とする。
+
+- **vllm-radiance 1.0.425 → 1.0.736**（qwen3vl ライン / port 8013）: vLLM 0.34.0 ベース。
+  GHSA-55m4-88pw-2875（**high**・Remote DoS）/ GHSA-f2g9-pmwr-xwc7 / GHSA-497v-rww5-557q の
+  3 件を解消。対測: 実物 OCR 同一（9/11=81.8%・FAIL 項目同一・幻覚 0）/ decode 51.38 → 62.85 T/s
+  （+22.3%）/ prefill 4,280.79 → 4,484.16 T/s（+4.7%）/ GPU KV 270,048 → 271,488 tok /
+  Env スイッチは 1.0.425 と完全一致（版数以外差分なし）。
+- **llama.cpp Vulkan b12651 → b13146**（clef ライン / port 8014）: v1.1.1-dev / ggml v1.2.0
+  （イメージ内 Mesa は 26.2.4-1ubuntu1~26.04.1 へ・ベース更新に伴い）。対測: systemone G4
+  最大絶対差 0.0011（閾値 0.05）/ vision レイテンシ 446 → 407ms（-8.7%＝上流 #33800
+  RDNA3/4 vision encoder 最適化）/ text 117-176ms / VRAM +253MB（22,334MB・32GB 中对処可能）。
+- **hipfire 0.4.8**: ghcr タグ＝GitHub release＝現行一致で更新不要。
+
+**本リポジトリへの影響**: コード変更は不要。`api/vllm.py` は llama.cpp を `/v1/models` の
+`owned_by: "llamacpp"` で、radiance / vLLM を `/metrics`・`/v1/models` からそれぞれ読んでおり、
+両エンジンの版上げはそのまま自動追従する（メトリクス系列名は b11339 検証時と同一）。
+clef の decision-only 表示（`output_modalities=["decisions"]`・context は `-ub` の実効上限
+16,384）も不変。`api/vllm.py:752` の「build 11339 で検証済み」コメントは歴史的な検証記録として
+保持する。
