@@ -6948,3 +6948,31 @@ WhitebearATOM2 側（`~/LLM`）の推論エンジンを更新。同一セッシ�
 clef の decision-only 表示（`output_modalities=["decisions"]`・context は `-ub` の実効上限
 16,384）も不変。`api/vllm.py:752` の「build 11339 で検証済み」コメントは歴史的な検証記録として
 保持する。
+
+## ExLlamaV3 v1.7.2 / TabbyAPI 5c1dcef 分岐採用と sociax-rag vLLM 26.10-py3 对齐の反映 (2026-12-11 / 本機 = WhitebearATOM1)
+
+`~/llm` 側で TabbyAPI/ExLlamaV3 を **v1.7.2 + 5c1dcef**（対更新）としてビルドし、同日 A/B に基づき**分岐採用**した。
+**8037（Qwen4-35B-A3B・明示タグ `1.7.2-brotli`）は採用**（warm decode **+20〜21%**・prefill **+24〜25%**・
+MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS）。
+**8016（Flash-Next 4p05・`latest` 参照）は不採用**（同日交替 A/B で warm decode −5.5%・MTP 受入 −6.2 pt・
+受入率が一貫して低い → `latest` は `1.6.9-brotli` のまま）。詳細は
+`~/llm/docs/update-survey-20261211.md` §1 と `~/llm/docs/update-ab-20261211-exllamav3-172.md`（llm 側）。
+**本リポジトリの `CLINE_MODEL_TABLE` 推奨値（context_max / temperature / images）は変更なし** — エンジン版は
+データではなく注記のみ。
+
+### 変更したファイル
+
+| ファイル | 変更 |
+|---|---|
+| `api/vllm.py` | `CLINE_MODEL_TABLE` の Qwen4 注記を「ExLlamaV3 v1.7.0」→「v1.7.2（2026-12-11 更新・TabbyAPI 5c1dcef・1.7.2-brotli の対更新）」に修正（推奨値は不変） |
+| `README.md` | 本節の追加のみ |
+
+### 監視・運用への影響（コード変更不要な理由）
+
+- 8037 のコンテナは `.Config.Image` = `local/tabbyapi-arm64:1.7.2-brotli`、8016 は `local/tabbyapi-arm64`
+  （latest = 1.6.9-brotli）のまま → プロファイル判定はコンテナ名・ポート・compose 定義基準で、イメージタグ非依存のため無影響。
+- sociax-rag（2026-10-31 移行済み・退役中）の `VLLM_IMAGE` を 26.09-py3 → **26.10-py3** に对齐
+  （vLLM 0.29.0 の high CVE-2026-114053 を 0.31.0 で解消）。埋め込み互換テストは cosine min/mean/max = **1.000000 PASS**
+  （20 件・1024 次元・26.10 vs 26.09 直接比較）。`api/rag.py` の監視経路はイメージ版に依存しないため挙動変更なし。
+- 教訓（llm 側・共有）: 埋め込み互換テストの busy チェックは LLM コンテナ名のみを見る。**docker build の並行実行は
+  GB10 統一メモリで vLLM プロファイリング Assertion を引き起こす**ため、ビルドと GPU 受け入れテストは並行させないこと。

@@ -2392,6 +2392,8 @@ CLINE_MODEL_TABLE = {
         "temperature": 0.6,
     },
     # 2026-12-05 追加: Qwen4-35B-A3B（EXL3 4.17bpw_h5_ng8 / ExLlamaV3 v1.7.0 / 8037）。
+    #   2026-12-11 に v1.7.2 へ更新（TabbyAPI 5c1dcef・イメージ 1.7.2-brotli の対更新。
+    #   調査 docs/update-survey-20261211.md §1・下表の推奨値は変更なし）。
     #   context_max は **ネイティブ 1M**（YaRN なし・config.json の max_position_embeddings と一致）。
     #   temperature は公式推奨の thinking 時 1.0（非 thinking 時 0.7 / top_p 0.8 / presence 1.5）。
     #   出力上限は公式推奨の final 131,072 を踏まえて広めに置く（実運用の推奨は 8192 のまま）。
