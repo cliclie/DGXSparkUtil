@@ -29,6 +29,51 @@ import modelctl
 COMPOSE_DIR = config.COMPOSE_DIR
 COMPOSE_FILE = COMPOSE_DIR / "docker-compose.yml"
 SWITCH_SCRIPT = COMPOSE_DIR / "switch_models.sh"
+# 併走起動スクリプト (2026-12-10)。排他切替の switch_models.sh とは別に置く
+PAIR_SCRIPT = COMPOSE_DIR / "pair_up.sh"
+
+# 併走グループの**正本** (2026-12-10): ~/llm/compose/pair_groups.txt
+#   1 行 = `<グループ名> <modeA> <modeB>`（# 始まりと空行は無視）。
+#   `llm` のコマンド一覧 (llm_ctl.sh) と `pair_up.sh <group>` / ラッパ `clefvl.sh` も
+#   同じファイルを読む。atom2 / WSL にはこのファイルが存在しないため、無いときは
+#   _PAIR_GROUPS_FALLBACK を使う。1 行でも形式が崩れている（3 列でない / 名前重複）と
+#   一覧が壊れるので、その場合もフォールバックに倒す。
+PAIR_GROUPS_FILE = COMPOSE_DIR / "pair_groups.txt"
+_PAIR_GROUPS_FALLBACK: dict[str, tuple[str, str]] = {
+    "clefvl": ("clefflash", "qwen3vl"),
+}
+
+
+def _load_pair_groups() -> dict[str, tuple[str, str]]:
+    try:
+        raw = PAIR_GROUPS_FILE.read_text()
+    except OSError:
+        return dict(_PAIR_GROUPS_FALLBACK)
+    groups: dict[str, tuple[str, str]] = {}
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) != 3 or parts[0] in groups:
+            return dict(_PAIR_GROUPS_FALLBACK)
+        groups[parts[0]] = (parts[1], parts[2])
+    return groups or dict(_PAIR_GROUPS_FALLBACK)
+
+
+# 併走グループ (2026-12-10): compose のプロファイルではなく pair_up.sh を呼ぶ**合成モード**。
+#   キ = グループ名（CLI の alias `clefvl` と同名）
+#   値 = pair_up.sh に渡す 2 モード（switch_models.sh の case 節のモード名）
+#
+# 併走 = 管理対象の他コンテナを止めてから 2 つを同時に載せる。GB10 は CPU/GPU 統一メモリ
+# (121.6 GiB) なので、両者の予算を docker-compose.yml 側で削減した前提
+# (qwen3vl の --gpu-memory-utilization 0.25 / clef_flash の KV プール・前処理キャッシュ等)。
+# 単独の排他切替 (switch_models.sh <mode>) は従来どおり「他を全停止して 1 本」で不変。
+# 詳細と実測は ~/llm/docs/plan-20261210-clefvl-parallel.md
+#
+# 注: pair_groups.txt の編集は **API 再起動でのみ反映**される（読み込みは import 時 1 回）。
+#     _load_profiles()（docker-compose.yml）と違って変更頻度がきわめて低いためキャッシュしない。
+PAIR_GROUPS: dict[str, tuple[str, str]] = _load_pair_groups()
 
 # モデル管理バックエンド ("compose" = 従来 / "modelctl" = WSL の model-ctl.sh)
 BACKEND = config.BACKEND
@@ -160,18 +205,22 @@ _prev_metrics: dict = {"ts": None, "prompt": None, "generation": None}
 # tensorfold / hibana は専用の prev スロットを使う。他エンジン経路 (modelctl の
 # llamacpp/exllama など) が呼ぶ _reset_token_state() は "prompt"/"generation" しか
 # 初期化しないため、UI が両方の status を交互に引いても差分が消えない。
+# 2026-12-10（併走対応）: vLLM / SGLang のスロットは **プロファイル単位**
+# (tok_vllm_<profile>_pre / tok_sg_<profile>_pre 等) に分離した。併走中も
+# 他モデルの差分を上書きしないため。動的に作られるキーなのでこの一覧には
+# 並べない (_tps_by_seconds / _tps_of は .get() で読む)。
 for _k in ("ts_hb", "prompt_hb", "generation_hb",
            "live_tf", "ts_tf_live",
-           "tok_tf_pre", "sec_tf_pre", "tok_tf_gen", "sec_tf_gen",
-           "tok_vllm_pre", "sec_vllm_pre", "tok_vllm_gen", "sec_vllm_gen",
-           "tok_sg_pre", "sec_sg_pre", "tok_sg_gen", "sec_sg_gen"):
+           "tok_tf_pre", "sec_tf_pre", "tok_tf_gen", "sec_tf_gen"):
     _prev_metrics.setdefault(_k, None)
 
-# /metrics 本文を取得した時刻。_engine_kind が本文を取りに行くのは status 組み立ての
+# /metrics 本文を取得した時刻。**base (モデルのポート) 単位**の dict
+# （2026-12-10 併走対応: 2 モデル同時でも各自の取得窓を保つ）。
+# _engine_kind が本文を取りに行くのは status 組み立ての
 # 前半で、now = time.time() を取るのはメトリクス生成時 (status が混雑で数秒かかる)。
 # カウンタ差分を割る dt に後者を使うと実測窓より dt が長くなり速度が過小になるため、
 # 本文と組になるこの時刻を使う (2026-11-25 実測: status 組み立てが 1 s 弱ずれる)。
-_metrics_ts: float = 0.0
+_metrics_ts: dict[str, float] = {}
 
 # hipfire の /metrics はリクエスト単位の値を累計 histogram (sum/count) でしか出さないため、
 # 前回ポーリングとの差分を取る状態を保持する (_hipfire_server_metrics が使う)
@@ -188,15 +237,26 @@ def _tps_of(key: str, metric: str, pm: dict, now: float, ts_key: str = "ts") -> 
     バックエンドは算出値(0/None を含む)をそのまま返す。
     ts_key は時刻の保存先。エンジン固有のスロットを渡すと、他エンジン経路が
     _reset_token_state() を呼んでも差分が飛ばない (tensorfold / hibana が使う)。
+
+    キーは .get() で読む (2026-12-10 併走対応): プロファイル単位のスロット名
+    (ts_<profile> / prompt_<profile> 等) を渡すとモジュール冒頭の初期化一覧に
+    無いので、索引付きだすると KeyError になる。
     """
-    if _prev_metrics[key] is not None and metric in pm:
-        dt = max(now - _prev_metrics[ts_key], 1e-9)
-        return max(0.0, (pm[metric] - _prev_metrics[key]) / dt)
+    prev = _prev_metrics.get(key)
+    prev_ts = _prev_metrics.get(ts_key)
+    if prev is not None and prev_ts is not None and metric in pm:
+        dt = max(now - prev_ts, 1e-9)
+        return max(0.0, (pm[metric] - prev) / dt)
     return None
 
 
 def _reset_token_state() -> None:
-    """カウンタ差分を初期化(メトリクス無効/エンジン切替時)。"""
+    """カウンタ差分を初期化(メトリクス無効/エンジン切替時)。
+
+    2026-12-10（併走対応）以降、vLLM / SGLang の prev スロットはプロファイル単位
+    (ts_<profile> / prompt_<profile> 等) に分離している。ここで消えるのは旧来の
+    汎用スロットだけで、併走中の他モデルの差分には触れない。
+    """
     _prev_metrics["ts"], _prev_metrics["prompt"], _prev_metrics["generation"] = None, None, None
 
 
@@ -356,9 +416,14 @@ _ENGINE_FAIL_TTL = 10.0  # 混雑で判定できなかったときの再試行�
 _MODEL_NAME_TTL = 30.0
 _MODEL_NAME_FAIL_TTL = 10.0  # /v1/models が混雑で返らないときの再試行間隔
 _LOGS_TTL = 5.0
-_engine_cache: dict = {"base": None, "kind": None, "last": None, "ts": 0.0, "ttl": _ENGINE_TTL}
-_model_name_cache: dict = {"base": None, "name": None, "ts": 0.0}
-_logs_cache: dict = {"key": None, "lines": [], "ts": 0.0}
+# 2026-12-10（併走対応）: **base（モデルのポート）単位**に分けた。1 スロットだと
+# clef-flash(8036) と qwen3vl(8013) の併走で poll ごとに相互 invalidate され、
+# エンジン種別の判定プロブ（最大 8 秒）・docker logs・/v1/models を毎回払うことになる。
+# 従来の「base が変わったら last を破棄」はエントリがベースごとに分かれたので
+# 自動的に成り立つ（他モデルの種別が継承されない）。
+_engine_cache: dict[str, dict] = {}
+_model_name_cache: dict[str, dict] = {}
+_logs_cache: dict[str, dict] = {}
 
 
 def _engine_kind(base: str) -> tuple[str, str]:
@@ -373,26 +438,27 @@ def _engine_kind(base: str) -> tuple[str, str]:
     (stale-while-revalidate)。未知のときは "unknown" を返し、get_status 側で
     プロブを払わず metrics={} にする。
 
-    **base (モデルのポート) が変わったら last を破棄する**。/metrics が常に空のエンジン
-    (TabbyAPI は /metrics が 404) では last 採用が serviceinfo 判定を永久にスキップし、
-    前機種の種別に固定される (2026-11-01: SGLang → TabbyAPI 切替で prefill/decode 消失)。
+    **base (モデルのポート) 単位のキャッシュ** (2026-12-10 併走対応)。/metrics が常に空の
+    エンジン (TabbyAPI は /metrics が 404) では last 採用が serviceinfo 判定を永久に
+    スキップし、前機種の種別に固定される (2026-11-01: SGLang → TabbyAPI 切替で
+    prefill/decode 消失)。エントリが base ごとに分かれていれば、clef-flash(8036) と
+    qwen3vl(8013) の併走で poll ごとに相互 invalidate されることも、他モデルの種別が
+    継承されることもない。
     """
-    global _metrics_ts
     now = time.time()
-    c = _engine_cache
-    if c["base"] != base:
-        # 前機種の種別 (last) を新しい base に継承しない
-        c.update({"base": None, "kind": None, "last": None, "ts": 0.0, "ttl": _ENGINE_TTL})
-    if c["base"] == base and now - c["ts"] < c["ttl"]:
+    c = _engine_cache.setdefault(
+        base, {"kind": None, "last": None, "ts": 0.0, "ttl": _ENGINE_TTL}
+    )
+    if c["kind"] is not None and now - c["ts"] < c["ttl"]:
         # tabby / unknown は /metrics 本文を使わない (ログ解析で取る) ので取りに行かない。
         # 混雑時に毎回 2 秒払わないため (2026-10-28)
         text = "" if c["kind"] in ("tabby", "unknown") else _http_get(f"{base}/metrics", timeout=2)
         if text:
-            _metrics_ts = time.time()
+            _metrics_ts[base] = time.time()
         return c["kind"], text
     text = _http_get(f"{base}/metrics", timeout=2)
     if text:
-        _metrics_ts = time.time()
+        _metrics_ts[base] = time.time()
     pm = _parse_vllm_metrics(text) if text else {}
     kind = None
     if any(k.startswith("vllm:") for k in pm):
@@ -408,7 +474,7 @@ def _engine_kind(base: str) -> tuple[str, str]:
     elif c["last"]:
         # 混雑で /metrics が空 (TabbyAPI は平常時も 404 で空)。種別が既知なら
         # serviceinfo / /v1/models を叩かずに前回種別を返す (10 秒後に再試行)
-        c.update({"base": base, "kind": c["last"], "ts": time.time(), "ttl": _ENGINE_FAIL_TTL})
+        c.update({"kind": c["last"], "ts": time.time(), "ttl": _ENGINE_FAIL_TTL})
         return c["last"], text
     elif _is_tabbyapi(base):
         kind = "tabby"
@@ -421,9 +487,9 @@ def _engine_kind(base: str) -> tuple[str, str]:
     if kind:
         # ts は「書き込み時刻」にする。判定自体に 8 秒かかるので、開始時刻を
         # 入れると TTL が実質 2 秒になり毎コール再判定になった (2026-10-28 プロファイル)
-        c.update({"base": base, "kind": kind, "last": kind, "ts": time.time(), "ttl": _ENGINE_TTL})
+        c.update({"kind": kind, "last": kind, "ts": time.time(), "ttl": _ENGINE_TTL})
         return kind, text
-    c.update({"base": base, "kind": "unknown", "last": c["last"], "ts": time.time(), "ttl": _ENGINE_FAIL_TTL})
+    c.update({"kind": "unknown", "last": c["last"], "ts": time.time(), "ttl": _ENGINE_FAIL_TTL})
     return "unknown", text
 
 
@@ -432,11 +498,13 @@ def _model_name(base: str, headers: list[str] | None = None) -> str | None:
 
     成功時は 30 秒、失敗 (混雑) 時は 10 秒キャッシュする。失敗時にキャッシュしないと
     毎ポーリング 1.5 秒払い続けることになる。返すのは常に「最後に取れた値」。
+    キャッシュは **base 単位** (2026-12-10 併走対応: 2 モデル併走で相互に
+    invalidate されない)。
     """
-    c = _model_name_cache
+    c = _model_name_cache.setdefault(base, {"name": None, "ts": 0.0})
     now = time.time()
     ttl = _MODEL_NAME_TTL if c["name"] else _MODEL_NAME_FAIL_TTL
-    if c["base"] == base and now - c["ts"] < ttl:
+    if now - c["ts"] < ttl:
         return c["name"]
     txt = _http_get(f"{base}/v1/models", timeout=1.5, headers=headers)
     name = None
@@ -444,19 +512,24 @@ def _model_name(base: str, headers: list[str] | None = None) -> str | None:
         mm = re.search(r'"id"\s*:\s*"([^"]+)"', txt)
         if mm:
             name = mm.group(1)
-    c.update({"base": base, "name": name or c["name"], "ts": time.time()})
+    c.update({"name": name or c["name"], "ts": time.time()})
     return c["name"]
 
 
 def _logs_tail(container: str, n: int = 30) -> list[str]:
-    """docker logs の末尾 n 行を 5 秒キャッシュで返す (2 秒ポーリングの重複を省く)。"""
+    """docker logs の末尾 n 行を 5 秒キャッシュで返す (2 秒ポーリングの重複を省く)。
+
+    キャッシュは **コンテナ単位** (2026-12-10 併走対応: 併走中の 2 コンテナで
+    相互に invalidate されない)。
+    """
     now = time.time()
     key = f"{container}:{n}"
-    if _logs_cache["key"] == key and now - _logs_cache["ts"] < _LOGS_TTL:
-        return _logs_cache["lines"]
+    c = _logs_cache.get(key)
+    if c is not None and now - c["ts"] < _LOGS_TTL:
+        return c["lines"]
     out = _run(["docker", "logs", "--tail", str(n), container], timeout=10)
     lines = out.splitlines()[-n:]
-    _logs_cache.update({"key": key, "lines": lines, "ts": now})
+    _logs_cache[key] = {"lines": lines, "ts": now}
     return lines
 
 
@@ -619,13 +692,18 @@ def _hist_avg(pm: dict, name: str) -> float | None:
     return None
 
 
-def _sglang_metrics(pm: dict) -> dict:
+def _sglang_metrics(pm: dict, profile: str = "") -> dict:
     """SGLang の Prometheus 系列を vLLM と同じ構造にマッピング(2026-08-27)。
 
     系列名はイメージ lmsysorg/sglang:dev-qwen38-27b-dflash2 内の
     sglang/srt/observability/metrics_collector.py で検証済み
     (--enable-metrics 指定時。README 実装メモ参照)。
+
+    profile は prev スロットの接頭辞 (2026-12-10 併走対応)。clef-flash と
+    qwen3vl の併走中に片方の差分がもう片方を上書きしないようにする。
+    空のときは従来スロット名 (sg_default / ts_default 等) にフォールバックする。
     """
+    slot = profile or "default"
     m = {
         "requests_running": pm.get("sglang:num_running_reqs"),
         "requests_waiting": pm.get("sglang:num_queue_reqs"),
@@ -639,15 +717,25 @@ def _sglang_metrics(pm: dict) -> dict:
     if "sglang:prompt_tokens_total" in pm or "sglang:generation_tokens_total" in pm:
         # 秒カウンタ (request_prefill/decode_time_seconds_sum) があればそれで割る。
         # 無いビルドは従来の差分/dt にフォールバック (完了バーストで過大になる既知挙動)。
-        pre = _tps_by_seconds(pm, "sg_pre", ("sglang:prompt_tokens_total",), _PREFILL_SEC_KEYS)
-        gen = _tps_by_seconds(pm, "sg_gen", ("sglang:generation_tokens_total",), _DECODE_SEC_KEYS, ())
+        pre = _tps_by_seconds(
+            pm, f"sg_{slot}", ("sglang:prompt_tokens_total",), _PREFILL_SEC_KEYS
+        )
+        gen = _tps_by_seconds(
+            pm, f"sg_{slot}_gen", ("sglang:generation_tokens_total",), _DECODE_SEC_KEYS, ()
+        )
         if pre is None and gen is None:
             now = time.time()
-            pre = _tps_of("prompt", "sglang:prompt_tokens_total", pm, now)
-            gen = _tps_of("generation", "sglang:generation_tokens_total", pm, now)
-            _prev_metrics["ts"] = now
-            _prev_metrics["prompt"] = pm.get("sglang:prompt_tokens_total", _prev_metrics["prompt"])
-            _prev_metrics["generation"] = pm.get("sglang:generation_tokens_total", _prev_metrics["generation"])
+            pre = _tps_of(f"prompt_{slot}", "sglang:prompt_tokens_total", pm, now, f"ts_{slot}")
+            gen = _tps_of(
+                f"generation_{slot}", "sglang:generation_tokens_total", pm, now, f"ts_{slot}"
+            )
+            _prev_metrics[f"ts_{slot}"] = now
+            _prev_metrics[f"prompt_{slot}"] = pm.get(
+                "sglang:prompt_tokens_total", _prev_metrics.get(f"prompt_{slot}")
+            )
+            _prev_metrics[f"generation_{slot}"] = pm.get(
+                "sglang:generation_tokens_total", _prev_metrics.get(f"generation_{slot}")
+            )
         m["prompt_tokens_per_s"] = pre
         m["generation_tokens_per_s"] = gen
     return m
@@ -830,7 +918,7 @@ def _is_hibana(base: str) -> bool:
     return _OWNED_BY_HIBANA_RE.search(_http_get(f"{base}/v1/models", timeout=3)) is not None
 
 
-def _tensorfold_metrics(pm: dict) -> dict:
+def _tensorfold_metrics(pm: dict, base: str = "") -> dict:
     """TensorFold native の /metrics を vLLM と同じ構造にマッピングする。
 
     系列名は本機 v1.3.4 実測。`--metrics-open` を付けないと /metrics は空になるため、
@@ -873,7 +961,7 @@ def _tensorfold_metrics(pm: dict) -> dict:
         pm2["tensorfold:generation_tokens_total"] = gen + live
     dec = None
     prev_live, prev_ts = _prev_metrics.get("live_tf"), _prev_metrics.get("ts_tf_live")
-    ts_now = _metrics_ts or time.time()
+    ts_now = _metrics_ts.get(base) or time.time()
     if (live is not None and prev_live is not None and live > prev_live
             and prev_ts is not None and ts_now > prev_ts):
         dec = (live - prev_live) / (ts_now - prev_ts)
@@ -1420,7 +1508,7 @@ def _get_status_modelctl() -> dict:
     compose 版 get_status() と同じ JSON 形状を返す (フロントは無変更で動く)。
     container キーには表示用のモデルラベルを入れる (コンテナ実体は無い)。
     """
-    out: dict = {"containers": [], "active": None}
+    out: dict = {"containers": [], "active": None, "actives": [], "pairs": {}}
     profiles = _load_profiles()
     running_profile = None
     running_uptime = None
@@ -1494,6 +1582,7 @@ def _get_status_modelctl() -> dict:
     else:
         active["logs"] = modelctl.tail_log(info.get("log", ""), 30)
 
+    out["actives"] = [active]
     out["active"] = active
     return out
 
@@ -1543,56 +1632,24 @@ def _switching_info() -> dict | None:
     return {"kind": _job["kind"], "profile": _job["profile"], "ready": ready}
 
 
-def get_status() -> dict:
-    """稼働中モデルの状態 + vLLM メトリクスを返す。"""
-    if _is_modelctl():
-        return _get_status_modelctl()
+def _active_state(profile: str, info: dict, st: dict) -> dict:
+    """稼働中 1 モデルの状態 dict を組み立てる (health / model_name / metrics / logs)。
 
-    out: dict = {"containers": [], "active": None}
-
-    # 各コンテナの稼働状態 (対応表は docker-compose.yml から動的取得)
-    profiles = _load_profiles()
-    running_profile = None
-    for profile, info in profiles.items():
-        st = _container_state(info["container"])
-        if st.get("running"):
-            running_profile = profile
-        out["containers"].append({"profile": profile, "container": info["container"], **st})
-
-    # 排他環境 (atom2): RAG embedding の稼働有無をモデル切替警告表示用に付与
-    # (遅延 import: rag.py 側も vllm を関数内で参照する循環構成)
-    if config.EXCLUSIVE_LLM_RAG:
-        try:
-            import rag
-
-            out["rag_running"] = rag.embedding_running()
-        except Exception:
-            out["rag_running"] = False
-
-    # 切替/再作成ジョブ実行中の状態表示用(停止処理中は稼働コンテナが無いため、
-    # 早期 return より前に付与する)
-    out["switching"] = _switching_info()
-
-    # 最終稼働プロファイル (フロントのヘッダプルダウンのフォールバック選択用。再起動を跨ぐ)
-    if running_profile is not None:
-        config.save_last_active(running_profile)
-    out["last_active"] = running_profile or config.load_last_active()
-
-    if running_profile is None:
-        return out
-
-    info = profiles[running_profile]
+    2026-12-10（併走対応）: 旧 get_status() の「稼働中プロファイル 1 件分」の組み立てを
+    関数化したもの。clef-flash(8036) と qwen3vl(8013) の併走では 2 件呼ばれる。
+    st は呼び出し元が既に取得済みのコンテナ状態 (docker inspect の二重実行を避ける)。
+    """
     port = info["port"]
     base = f"http://localhost:{port}"
 
     active: dict = {
-        "profile": running_profile,
+        "profile": profile,
         "service": info["service"],
         "container": info["container"],
         "port": port,
         "api_url": base,
     }
-    active.update(_container_state(info["container"]))
+    active.update(st)
 
     # API 健全性 (vLLM の /health は本文空・HTTP 200 が正常)
     # 長文推論中は ExLlamaV3 の HTTP ワーカーが塞がり /health が 3 秒で返らない。
@@ -1609,13 +1666,12 @@ def get_status() -> dict:
     # 累計 histogram (sum/count) の差分で直近平均を出す (_hipfire_server_metrics 参照)。
     # _engine_kind に hipfire 系名 (hipfire_*) の判定は無いため、通すと "unknown" で
     # metrics={} になり prefill/decode が空欄になる。ここで早期 return する
-    if running_profile == "hipfire":
+    if profile == "hipfire":
         _reset_token_state()
         _reset_tabby_state()
         active["metrics"] = _hipfire_server_metrics(port)
         active["logs"] = _logs_tail(info["container"])
-        out["active"] = active
-        return out
+        return active
 
     # 組み込みメトリクス (/metrics): vLLM は常時公開、SGLang は --enable-metrics 指定時のみ
     # vLLM 26.x の系列名: e2e 相当は request_inference_time_seconds、
@@ -1659,27 +1715,40 @@ def get_status() -> dict:
         # vLLM のトークンカウンタはリクエスト完了時にのみ増えるため、ポーリング間隔で
         # 割ると完了バースト ÷ dt の過大値になる (TensorFold で 2026-11-25 実測)。
         if "vllm:prompt_tokens_total" in pm or "vllm:generation_tokens_total" in pm:
-            pre = _tps_by_seconds(pm, "vllm_pre", ("vllm:prompt_tokens_total",), _PREFILL_SEC_KEYS)
-            gen = _tps_by_seconds(pm, "vllm_gen", ("vllm:generation_tokens_total",), _DECODE_SEC_KEYS, ())
+            # prev スロットはプロファイル単位 (2026-12-10 併走対応): qwen3vl と
+            # clef-flash の併走中に片方の差分がもう片方を汚さないようにする
+            slot = profile or "default"
+            pre = _tps_by_seconds(
+                pm, f"vllm_{slot}", ("vllm:prompt_tokens_total",), _PREFILL_SEC_KEYS
+            )
+            gen = _tps_by_seconds(
+                pm, f"vllm_{slot}_gen", ("vllm:generation_tokens_total",), _DECODE_SEC_KEYS, ()
+            )
             if pre is None and gen is None:
                 now = time.time()
-                pre = _tps_of("prompt", "vllm:prompt_tokens_total", pm, now)
-                gen = _tps_of("generation", "vllm:generation_tokens_total", pm, now)
-                _prev_metrics["ts"] = now
-                _prev_metrics["prompt"] = pm.get("vllm:prompt_tokens_total", _prev_metrics["prompt"])
-                _prev_metrics["generation"] = pm.get("vllm:generation_tokens_total", _prev_metrics["generation"])
+                pre = _tps_of(f"prompt_{slot}", "vllm:prompt_tokens_total", pm, now, f"ts_{slot}")
+                gen = _tps_of(
+                    f"generation_{slot}", "vllm:generation_tokens_total", pm, now, f"ts_{slot}"
+                )
+                _prev_metrics[f"ts_{slot}"] = now
+                _prev_metrics[f"prompt_{slot}"] = pm.get(
+                    "vllm:prompt_tokens_total", _prev_metrics.get(f"prompt_{slot}")
+                )
+                _prev_metrics[f"generation_{slot}"] = pm.get(
+                    "vllm:generation_tokens_total", _prev_metrics.get(f"generation_{slot}")
+                )
             active["metrics"]["prompt_tokens_per_s"] = pre
             active["metrics"]["generation_tokens_per_s"] = gen
     elif kind == "sglang":
         # SGLang (--enable-metrics 有効)。系列名マッピングは _sglang_metrics 参照
         _reset_tabby_state()
-        active["metrics"] = _sglang_metrics(pm)
+        active["metrics"] = _sglang_metrics(pm, profile)
     elif kind == "llamacpp":
         # llama.cpp。--metrics 有効なら pm、無効なら pm={} で /slots のみから取得
         _reset_token_state()
         _reset_tabby_state()
         # clef は decision モデル（生成しない）。idle でも prefill 平均を出す
-        if running_profile == "clef":
+        if profile == "clef":
             active["metrics"] = _clef_metrics(pm, base)
         else:
             # compose 経路の llama.cpp は --metrics を付けた構成。瞬时ゲージは idle で 0 に
@@ -1690,7 +1759,7 @@ def get_status() -> dict:
         # 注意: ここでは _reset_token_state() を呼ばない。呼ばれると prev (累計トークン/秒) が
         # 毎回消えて窓差分が永遠に取れなくなる (vLLM 分岐と同じ扱い)
         _reset_tabby_state()
-        active["metrics"] = _tensorfold_metrics(pm)
+        active["metrics"] = _tensorfold_metrics(pm, base)
     elif kind == "hibana":
         # Hibana (sharar-project/hibana)。/metrics は HELP/TYPE 無し・hibana_ 接頭辞
         # 同上: prev を保つため _reset_token_state() は呼ばない
@@ -1722,7 +1791,60 @@ def get_status() -> dict:
     # 直近ログ (5 秒キャッシュ)
     active["logs"] = _logs_tail(info["container"])
 
-    out["active"] = active
+    return active
+
+
+def get_status() -> dict:
+    """稼働中モデルの状態 + メトリクスを返す。
+
+    2026-12-10（併走対応）: 稼働中モデルを **1 件ではなく全件**返す。
+    clef-flash(8036) と qwen3vl(8013) の併走では containers に 2 件が running になる。
+    - `actives` : 稼働中の全モデル（compose 定義順 = `_load_profiles()` の dict 順）
+    - `active`   : 代表 1 件（`actives` の先頭）。旧フロントとの後方互換用
+    - `last_active`: 代表 1 件（ヘッダのプルダウン用。永続化は単一値なので代表だけ）
+    """
+    if _is_modelctl():
+        return _get_status_modelctl()
+
+    out: dict = {"containers": [], "active": None, "actives": [], "pairs": PAIR_GROUPS}
+
+    # 各コンテナの稼働状態 (対応表は docker-compose.yml から動的取得)
+    profiles = _load_profiles()
+    running: list[tuple[str, dict, dict]] = []
+    for profile, info in profiles.items():
+        st = _container_state(info["container"])
+        out["containers"].append({"profile": profile, "container": info["container"], **st})
+        if st.get("running"):
+            running.append((profile, info, st))
+
+    # 排他環境 (atom2): RAG embedding の稼働有無をモデル切替警告表示用に付与
+    # (遅延 import: rag.py 側も vllm を関数内で参照する循環構成)
+    if config.EXCLUSIVE_LLM_RAG:
+        try:
+            import rag
+
+            out["rag_running"] = rag.embedding_running()
+        except Exception:
+            out["rag_running"] = False
+
+    # 切替/再作成ジョブ実行中の状態表示用(停止処理中は稼働コンテナが無いため、
+    # 早期 return より前に付与する)
+    out["switching"] = _switching_info()
+
+    # 最終稼働プロファイル (フロントのヘッダプルダウンのフォールバック選択用。再起動を跨ぐ)
+    representative = running[0][0] if running else None
+    if representative is not None:
+        config.save_last_active(representative)
+    out["last_active"] = representative or config.load_last_active()
+
+    if not running:
+        return out
+
+    for profile, info, st in running:
+        out["actives"].append(_active_state(profile, info, st))
+
+    # 後方互換: 代表 = actives の先頭
+    out["active"] = out["actives"][0]
     return out
 
 
@@ -1839,8 +1961,23 @@ def switch_model(profile: str) -> dict:
 
     modelctl (WSL): 確認プロンプトは出さず、model-ctl.sh の _mc_launch を
     そのままジョブとして起動する (稼働中の他モデルは自動で排他停止される)。
+
+    profile が併走グループ (PAIR_GROUPS) の名前のときは排他切替ではなく
+    pair_up.sh を実行する (2026-12-10)。
     """
     profiles = _load_profiles()
+
+    # 併走グループは compose のプロファイル表 (_load_profiles) に無い合成モードなので、
+    # 「不明なプロファイル」判定より前に分岐する
+    if profile in PAIR_GROUPS:
+        if _is_modelctl():
+            raise ValueError("併走グループは compose バックエンド (docker) 専用です")
+        if not PAIR_SCRIPT.is_file():
+            raise ValueError(f"{PAIR_SCRIPT} が見つかりません")
+        return _start_job(
+            "switch", profile, ["bash", str(PAIR_SCRIPT), *PAIR_GROUPS[profile]]
+        )
+
     if _is_modelctl():
         if not profiles:
             raise ValueError(f"{config.MODEL_CTL} からモード一覧を読み込めません")
@@ -1882,12 +2019,62 @@ def stop_model(profile: str) -> dict:
 
 # ---------------------------------------------------------------- パラメータ表示・編集
 
+def _join_command_items(items: list[str]) -> list[str]:
+    """リスト形式の `command:` 要素を「フラグと値を 1 行に」結合する。
+
+    `_command_flag_value` / `_command_has_flag` / `get_params` のすべてが
+    「1 行目 = フラグ・2 列目 = 値」を前提にしているため、リスト形式
+    （`- --max-model-len` と `- "131072"` が別要素）は結ばないと読めない。
+
+    例: `["vllm", "serve", "/models", "--max-model-len", "131072"]` →
+        `["vllm serve /models", "--max-model-len 131072"]`
+
+    フラグが出現するまでの素の要素（プログラム名と位置引数）は 1 行にまとめて
+    **元の順序を保つ**。`-` で始まらない後続要素だけを値とみなす
+    （単一行形式の処理と同じ規則）。
+    """
+    out: list[str] = []
+    pending: list[str] = []
+    i = 0
+    while i < len(items):
+        tok = items[i]
+        if tok.startswith("-"):
+            if pending:
+                out.append(" ".join(pending))
+                pending = []
+            nxt = items[i + 1] if i + 1 < len(items) and not items[i + 1].startswith("-") else None
+            out.append(tok + (f" {nxt}" if nxt else ""))
+            i += 2 if nxt else 1
+        else:
+            pending.append(tok)
+            i += 1
+    if pending:
+        out.append(" ".join(pending))
+    return out
+
+
 def _service_command_lines(service: str) -> list[str] | None:
-    """compose ファイルから対象サービスの command ブロック(フラグ行)を抽出する。"""
+    """compose ファイルから対象サービスの command ブロック(フラグ行)を抽出する。
+
+    3 形式に対応する（**リスト形式は 2026-12-10 に追加**）:
+    - `command: >` / `command: |` のスカラー（6 インデントのフラグ行が並ぶ。
+      `qwen38_27b_hermes` / `clef_flash` 系）
+    - **`command:` のリスト形式**（`      - 引数` が並ぶ。**`qwen3vl_8b_fp8` がこれ**）。
+      `_join_command_items` で「フラグと値」の 1 行に結合してから返す
+    - 単一行の `command: main.py --host 0.0.0.0 --port 5000`（TabbyAPI 系）
+
+    リスト形式を処理しないと `qwen3vl_8b_fp8` は `None` を返してしまい、
+    `/api/vllm/cline` の `context_max` が None・`supports_images` が false・
+    パラメータパネルが空になった（2026-12-10 実測）。書き込み側は
+    `_set_param_in_compose` も同形式に対応させている（片方だけ直すと
+    「保存は成功したがコンテナは古い値で再作成される」無言で失敗する）。
+    """
     lines = COMPOSE_FILE.read_text().splitlines()
     block: list[str] = []
+    items: list[str] = []
     in_service = False
     in_command = False
+    in_command_list = False
     indent = 0
     for ln in lines:
         if re.match(rf"^  {re.escape(service)}:\s*$", ln):
@@ -1896,12 +2083,16 @@ def _service_command_lines(service: str) -> list[str] | None:
         if in_service:
             if re.match(r"^  \S", ln):  # 次のサービス(2スペースインデント)で終了
                 break
-            if re.match(r"^    command:\s*>", ln):
+            if re.match(r"^    command:\s*[>|]", ln):
                 in_command = True
                 indent = len(ln) - len(ln.lstrip())
                 continue
+            if re.match(r"^    command:\s*$", ln) and not block and not items:
+                # リスト形式の始まり（次の行から `      - 引数` が並ぶ）
+                in_command_list = True
+                continue
             m = re.match(r"^    command:\s*(\S.*?)\s*$", ln)  # 単一行 command (TabbyAPI 系)
-            if m and not in_command and not block:
+            if m and not in_command and not block and not items:
                 toks = m.group(1).split()
                 out: list[str] = [toks[0]]  # プログラム名 (main.py)
                 i = 1
@@ -1913,6 +2104,19 @@ def _service_command_lines(service: str) -> list[str] | None:
                     else:
                         i += 1
                 return out
+            if in_command_list:
+                if ln.strip() == "" or ln.lstrip().startswith("#"):
+                    continue
+                im = re.match(r"^\s*-\s+(.*)$", ln)
+                cur_indent = len(ln) - len(ln.lstrip())
+                if im is None or cur_indent <= 4:
+                    # リストの終わり（次のキー、またはインデントが 4 に戻った行）
+                    in_command_list = False
+                    block = _join_command_items(items)
+                    items = []
+                    continue
+                items.append(_unquote(im.group(1).strip()))
+                continue
             if in_command:
                 if ln.strip() == "" or ln.lstrip().startswith("#"):
                     continue
@@ -1921,6 +2125,9 @@ def _service_command_lines(service: str) -> list[str] | None:
                     in_command = False
                     continue
                 block.append(ln)
+    # ファイル末尾でリスト形式が終わった場合（次のサービス/キーが無い）
+    if in_command_list and items:
+        block = _join_command_items(items)
     return block if in_command or block else None
 
 
@@ -1972,32 +2179,95 @@ def get_params(profile: str) -> dict:
     return {"profile": profile, "service": service, "params": params}
 
 
+def _yaml_quote(s: str) -> str:
+    """YAML スカラーが両端の一致する引用符で囲まれていればその引用符を返す（無ければ ""）。
+
+    `_set_param_in_compose` がリスト形式の値を書き戻すときに**元の引用符のスタイルを
+    保つ**ため（`- "131072"` は引用符付きのまま、`- 0.25` は引用符なしのまま）。
+    """
+    s = s.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ("'", '"'):
+        return s[0]
+    return ""
+
+
 def _set_param_in_compose(service: str, flag: str, value: str) -> None:
-    """compose ファイル内の command ブロックから flag の値を書き換える。"""
+    """compose ファイル内の command ブロックから flag の値を書き換える。
+
+    `command: >`（スカラー）と `command:` の**リスト形式**の両方に対応する
+    （2026-12-10 追加。`qwen3vl_8b_fp8` はリスト形式で `- --max-model-len` と
+    `- "131072"` が別要素）。`_service_command_lines`（読み取り側）だけを直すると
+    「保存は成功したがコンテナは古い値で再作成される」無言失敗になるため、
+    **書き換える先が 1 件も無かったときは ValueError** を上げる。
+
+    リスト形式では元の引用符のスタイルを保つ（`_yaml_quote` 参照）。
+    """
     lines = COMPOSE_FILE.read_text().splitlines(keepends=True)
     in_service = False
-    in_command = False
+    mode: str | None = None  # None（まだ command に未到達）| "scalar" | "list"
     flag_re = re.compile(rf"^( *){re.escape(flag)}(\s+)(.*)$")
+    changed = 0
+    pending_value = False  # 直前の `- flag` の値要素を待ち受けている
 
     for i, ln in enumerate(lines):
         stripped = ln.rstrip("\n")
         if re.match(rf"^  {re.escape(service)}:\s*$", stripped):
             in_service = True
             continue
-        if in_service:
-            if re.match(r"^  \S", stripped):
-                break
-            m = re.match(r"^(\s*)command:\s*>", stripped)
-            if m:
-                in_command = True
-                continue
-            if in_command:
-                fm = flag_re.match(stripped)
-                if fm:
-                    lines[i] = f"{fm.group(1)}{flag} {value}\n"
+        if not in_service:
+            continue
+        if re.match(r"^  \S", stripped):
+            break
+        if mode is None:
+            if re.match(r"^(\s*)command:\s*[>|]", stripped):
+                mode = "scalar"
+            elif re.match(r"^(\s*)command:\s*$", stripped):
+                mode = "list"
+            continue
+        if mode == "scalar":
+            fm = flag_re.match(stripped)
+            if fm:
+                lines[i] = f"{fm.group(1)}{flag} {value}\n"
+                changed += 1
+            continue
+        # mode == "list"
+        if stripped.strip() == "" or stripped.lstrip().startswith("#"):
+            continue
+        im = re.match(r"^(\s*)-\s+(.*)$", stripped)
+        cur_indent = len(stripped) - len(stripped.lstrip())
+        if im is None or cur_indent <= 4:
+            # インデントが 4 に戻った = 次のキーへ下がった = リストの終わり
+            mode = None
+            pending_value = False
+            continue
+        indent_ws = im.group(1)
+        item = im.group(2).strip()
+        if pending_value:
+            pending_value = False
+            if item.startswith("-"):
+                continue  # 値の無い真偽フラグだった
+            quote = _yaml_quote(item)
+            lines[i] = f"{indent_ws}- {quote}{value}{quote}\n"
+            changed += 1
+            continue
+        if item == flag:
+            pending_value = True
+            continue
+        if item.startswith(flag + " "):
+            # `- --flag value` と 1 要素に収まっている形式
+            quote = _yaml_quote(item[len(flag) + 1:])
+            quoted = f"{quote}{value}{quote}" if quote else value
+            lines[i] = f"{indent_ws}- {flag} {quoted}\n"
+            changed += 1
+            continue
 
     if not in_service:
         raise ValueError(f"compose にサービス {service} が見つかりません")
+    if not changed:
+        raise ValueError(
+            f"{service} の command に {flag} が見つからなかったため compose を"
+            "書き換えていません（古い値のままコンテナを再作成しないため中止）"
+        )
     COMPOSE_FILE.write_text("".join(lines))
 
 
@@ -2202,14 +2472,43 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 0,
         "temperature": 0.0,
     },
-    # --- Qwen3-VL-8B-Instruct UD-Q4_K_XL（qwen3vl・WSL modelctl・2026-12-06 追加）--------
+    # --- Clef-Flash の **compose 版**（clefflash・本機 atom1 / 2026-12-10 追加）-----------
+    # 上の "clef" は **WSL / llama.cpp 版の旧プロファイル名**で、本機の compose プロファイル名は
+    # "clefflash"。キーが一致しないと (a) この表の値が一切効かず (b) `profile == "clef"` の
+    # 判定も外れるため、実測（2026-12-10）では clefflash が
+    # `decision_only=false` / `supports_images=false` / `context_max=262144` を返していた。
+    # SGLang の /v1/models は input_modalities / output_modalities / n_ctx を **返さない**
+    # （実測: `id` / `owned_by=sglang` / `max_model_len 262144` のみ）ため、動的取得は効かず
+    # **この表の静的値が唯一の情報源**になる。decision_only も表から拾う（下記 get_cline_config）。
+    "clefflash": {
+        "images": True,  # Qwen3-VL 系 vision tower 付き（BF16 重み 17.8 GiB に込み）
+        "decision_only": True,  # /v1/systemone 専用。chat/completions は 400 で拒否される
+        "context_max": 16384,  # serving 側の実効上限（--max-prefill-tokens と同源）。
+        #   --context-length 262144 は張れるが受理されない（get_cline_config で
+        #   --max-prefill-tokens を読んで差し替える）
+        "max_output_recommended": 0,
+        "max_output_max": 0,
+        "temperature": 0.0,  # 生成しないので無意味
+    },
+    # --- Qwen3-VL-8B-Instruct（qwen3vl・**1 キー 2 環境**・WSL 2026-12-06 / 本機 2026-12-10）---
+    # WSL modelctl は Qwen3-VL-8B-Instruct **UD-Q4_K_XL**（エンジン実体は clef と同一の
+    # llama.cpp b12180 CUDA ビルドを共用し、port だけ 8095 で独立（VRAM 排他）/
+    # served-model-name は qwen3-vl-8b = atom2 の qwen3-vl-8b-fp8 とは意図的に別名を許容）。
+    # 本機 atom1 の compose は **Qwen3-VL-8B-Instruct-FP8**（NVIDIA vLLM コンテナ
+    # nvcr.io/nvidia/vllm:26.10-py3・port 8013 / served-model-name は qwen3-vl-8b-fp8）。
+    # **両者の推奨値が一致するため 1 エントリにする**（dict キーの重複は片方が黙って
+    # 上書きされるため分けない）。
     # 画像識別用（CCV = CresomeComicViewer が data URI の画像 1 枚 + 24 tok 前後の分類を
-    # 要求、タイムアウト 8 秒）。エンジン実体は clef と同一の llama.cpp b12180 CUDA ビルドを
-    # 共用し、port だけ 8095 で独立（VRAM 排他）。
-    # /v1/models の architecture.input_modalities = ["text","image","video"] を実測済み。
-    # served-model-name は qwen3-vl-8b（atom2 の qwen3-vl-8b-fp8 とは意図的に別名を許容）。
-    # temperature 0.7 は Qwen 公式 Instruct 推奨（top_p 0.8 / top_k 20 / presence 1.5）。
-    # context は vl/kit/.env の CTX（131,072）を model-ctl.sh が返すため、ここはフォールバック値。
+    # 要求、タイムアウト 8 秒）。/v1/models の architecture.input_modalities =
+    # ["text","image","video"] は WSL 側で実測済み。Instruct 版のため **thinking は存在しない**
+    # （chat_template に enable_thinking 分岐なし）。temperature 0.7 は Qwen 公式 Instruct 推奨
+    # （top_p 0.8 / top_k 20 / presence_penalty 1.5 併用）。
+    # context_max 131072: WSL は vl/kit/.env の CTX を model-ctl.sh が返すためここはフォールバック
+    # 値、本機は **compose の command から動的取得**（--max-model-len。native 262144 は使っていない /
+    # images は --limit-mm-per-prompt / --mm-processor-kwargs）。ただし本機の `qwen3vl_8b_fp8` の
+    # `command:` は **リスト形式**で、`_service_command_lines` がそれを読めていなかったため
+    # 2026-12-09 の追加以降 `context_max` が None・`supports_images` が false だった
+    # （2026-12-10 に修正・README「既存の不具合 2 件」参照）。
     "qwen3vl": {
         "images": True,
         "context_max": 131072,
@@ -2380,15 +2679,31 @@ def _cline_config_modelctl(active: dict) -> dict:
     }
 
 
-def get_cline_config() -> dict:
+def get_cline_config(profile: str | None = None) -> dict:
     """稼働中モデルの Cline 設定値を返す。
 
     動的取得: モデル名(/v1/models)・ポート・hostname・コンテキスト(compose の
     --max-model-len/--context-length/--ctx-size)・温度(--temp)・画像対応(フラグ)。
     静的補完: compose に無い値は CLINE_MODEL_TABLE から。
+
+    profile を渡すと**その稼働中モデル**を基準にする (2026-12-10 併走対応)。
+    clef-flash と qwen3vl の併走では Cline に貼れるのは qwen3vl 側だけなので、
+    フロントは選択中のプロファイルを渡す。未指定・空のときは代表 (actives 先頭)。
+    指定モデルが稼働中でなければ 409 になる (不明なプロファイルではなく
+    「稼働していない」と区別して返す)。
     """
     status = get_status()
-    active = status.get("active")
+    actives = status.get("actives")
+    if not actives:
+        # actives を持たない応答 (旧形状) は active 1 件に正規化する
+        actives = [status["active"]] if status.get("active") else []
+    active = None
+    if profile:
+        active = next((a for a in actives if a.get("profile") == profile), None)
+        if active is None:
+            raise ValueError(f"{profile} は稼働していません")
+    if active is None:
+        active = actives[0] if actives else None
     if not active:
         raise ValueError("稼働中のモデルがありません")
     profile = active["profile"]
@@ -2447,22 +2762,35 @@ def get_cline_config() -> dict:
             context_max = hi["n_ctx"]
         if "images" in hi:
             images = hi["images"]
-    # Clef-Flash は decision モデル（生成しない）。compose の --ctx-size 262144 は張れるが、
-    # プロンプト全体を 1 バッチで評価するため **実効上限は --ubatch-size**。
-    # /v1/chat/completions は 501 なので decision_only を返し、front に注記を出す
     decision_only = False
     reasoning_options = ["None", "Low", "Medium", "High", "XHigh"]
-    if profile == "clef":
+    if profile in ("clef", "clefflash"):
+        # Clef-Flash は decision モデル（生成しない）。/v1/chat/completions は拒否されるので
+        # decision_only を返し、front に注記を出す。**プロファイル名が 2 系統ある**:
+        # - `clef`（WSL / llama.cpp 版・旧来）: 実効上限は **--ubatch-size**（プロンプト全体を
+        #   1 バッチで評価する必要があるため）。/v1/models が output_modalities を返すので動的判定可
+        # - `clefflash`（本機の compose / SGLang 版・2026-12-10 まで判定漏れ）: SGLang の
+        #   /v1/models は modalities を返さないため **表の decision_only を使い**、実効上限は
+        #   **--max-prefill-tokens**（serving 側が返す 16,384。--context-length 262144 は実効外）
         ci = _clef_models_info(port)
         if "images" in ci:
             images = ci["images"]
         decision_only = bool(ci.get("decisions"))
-        ub = _command_flag_value(service, ["-ub", "--ubatch-size"])
-        if ub and ub.isdigit():
-            context_recommended = int(ub)
-            context_max = int(ub)
-        # 生成しないので reasoning 指定は存在しない（出力トークンは table の 0）
         reasoning_options = ["None"]
+        if profile == "clefflash":
+            if not decision_only:
+                decision_only = bool(table.get("decision_only", False))
+            pt = _command_flag_value(service, ["--max-prefill-tokens"])
+            eff = int(pt) if pt and pt.isdigit() else table.get("context_max")
+            if eff:
+                context_recommended = int(eff)
+                context_max = int(eff)
+        else:
+            ub = _command_flag_value(service, ["-ub", "--ubatch-size"])
+            if ub and ub.isdigit():
+                context_recommended = int(ub)
+                context_max = int(ub)
+        # 生成しないので reasoning 指定は存在しない（出力トークンは table の 0）
     max_output_recommended = table.get("max_output_recommended", 8192)
     max_output_max = table.get("max_output_max", 32768)
     if temperature is None:

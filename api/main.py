@@ -2,8 +2,9 @@
 
 - GET  /api/metrics       ホストメトリクス JSON
 - GET  /api/vllm/status   コンテナ状態/健全性/モデル名/metrics/ログ
+                          (併走中は active=代表1件 + actives=全件 / pairs=併走グループ)
 - GET  /api/vllm/params   現在のパラメータ値
-- GET  /api/vllm/cline    Cline 設定値 (稼働中モデル)
+- GET  /api/vllm/cline    Cline 設定値 (稼働中モデル / ?profile= で対象指定)
 - GET  /api/vllm/log      モデルコンテナの docker logs (実行ログダイアログ用)
 - POST /api/vllm/switch   モデル切替 (バックグラウンド)
 - POST /api/vllm/stop     モデル停止 (バックグラウンド)
@@ -115,9 +116,15 @@ def api_vllm_params(profile: str) -> dict:
 
 
 @app.get("/api/vllm/cline")
-def api_vllm_cline() -> dict:
+def api_vllm_cline(profile: str | None = None) -> dict:
+    """Cline 設定値。
+
+    profile を渡すと**その稼働中モデル**を基準にする (2026-12-10 併走対応)。
+    clef-flash と qwen3vl の併走中は Cline に貼れるのが qwen3vl 側だけなので、
+    フロントは選択中のプロファイルを渡す。未指定なら代表 (actives 先頭)。
+    """
     try:
-        return vllm.get_cline_config()
+        return vllm.get_cline_config(profile)
     except ValueError as e:
         raise HTTPException(409, str(e))
 

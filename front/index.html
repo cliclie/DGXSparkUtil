@@ -240,19 +240,26 @@ section > h2 {
   line-height: 14px;
   height: 116px; /* 7行 × 14px + padding 16px + border 2px = 116px (border-box) */
 }
-#panel-switch-go { margin-top: 10px; }
-#vllm-headline, #rag-headline { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 8px; }
-#vllm-headline .item .k, #rag-headline .item .k { color: var(--muted); font-size: 11px; display: block; }
-#vllm-headline .item .v, #rag-headline .item .v { font-size: 15px; font-weight: 600; }
-#v-model { display: block; min-width: 10ch; }
-#v-port { display: block; min-width: 5ch; text-align: center; }
-#v-status { display: block; min-width: 18ch; text-align: left; }
-#v-uptime { display: block; min-width: 7ch; text-align: center; }
-#v-rw { display: block; min-width: 5ch; text-align: right; }
-#v-kv { display: block; min-width: 7ch; text-align: right; }
-#v-e2e { display: block; min-width: 3ch; text-align: right; }
-#v-ttft { display: block; min-width: 5ch; text-align: right; }
-#v-tps-in, #v-tps-out { display: block; min-width: 12ch; text-align: right; }
+/* 併走起動ボタン (2026-12-10): 「切り替え実行」と並べる行 */
+.switch-row { margin-top: 10px; display: flex; gap: 10px; }
+/* 併走中 (2026-12-10): 「稼働モデル → 停止」のブロックを**稼働中モデル 1 件につき 1 段**描画する。
+   見出しは id ではなく class（.vllm-headline）、値の装飾は vk-* クラスにする。
+   要素 ID はプロファイル名をサフィックスに付けるため（v-model-<profile> 等）ID セレクタでは
+   拾えない。段と段の区切りは .vllm-slot + .vllm-slot の border */
+.vllm-slot + .vllm-slot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.vllm-headline, #rag-headline { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 8px; }
+.vllm-headline .item .k, #rag-headline .item .k { color: var(--muted); font-size: 11px; display: block; }
+.vllm-headline .item .v, #rag-headline .item .v { font-size: 15px; font-weight: 600; }
+.vk-model { display: block; min-width: 10ch; }
+.vk-port { display: block; min-width: 5ch; text-align: center; }
+.vk-status { display: block; min-width: 18ch; text-align: left; }
+.vk-uptime { display: block; min-width: 7ch; text-align: center; }
+.vk-pair { display: block; min-width: 12ch; text-align: left; }
+.vk-rw { display: block; min-width: 5ch; text-align: right; }
+.vk-kv { display: block; min-width: 7ch; text-align: right; }
+.vk-e2e { display: block; min-width: 3ch; text-align: right; }
+.vk-ttft { display: block; min-width: 5ch; text-align: right; }
+.vk-tps-in, .vk-tps-out { display: block; min-width: 12ch; text-align: right; }
 .badge {
   display: inline-block;
   padding: 1px 8px;
@@ -274,8 +281,8 @@ button {
 }
 button:hover { border-color: var(--blue); }
 button.primary { background: #1f6feb; border-color: #1f6feb; }
-#btn-stop { background: #33161a; border-color: #5c2b30; color: #e5534b; }
-#btn-stop:hover { border-color: var(--red); }
+.btn-stop { background: #33161a; border-color: #5c2b30; color: #e5534b; }
+.btn-stop:hover { border-color: var(--red); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 /* ---- モーダル: ネイティブ <dialog> ----
    showModal() がトップレイヤー / focus 閉じ込め / Esc / 背後 inert を提供する。
@@ -501,28 +508,19 @@ table.params td input[readonly] { color: var(--muted); }
   <section id="sec-model">
     <h2 id="h2-model">vLLM / モデル</h2>
     <div id="vllm-panel">
-      <div id="vllm-headline">
-        <div class="item"><span class="k">稼働モデル</span><span class="v" id="v-model">-</span></div>
-        <div class="item"><span class="k">ポート</span><span class="v" id="v-port">-</span></div>
-        <div class="item"><span class="k" id="k-status">コンテナ状態</span><span class="v" id="v-status">-</span></div>
-        <div class="item"><span class="k">稼働時間</span><span class="v" id="v-uptime">-</span></div>
-        <div class="item"><span class="k">実行/待機</span><span class="v" id="v-rw">-</span></div>
-        <div class="item"><span class="k">KVCache</span><span class="v" id="v-kv">-</span></div>
-        <div class="item"><span class="k">E2E</span><span class="v" id="v-e2e">-</span></div>
-        <div class="item"><span class="k">TTFT</span><span class="v" id="v-ttft">-</span></div>
-        <div class="item"><span class="k">prefill</span><span class="v" id="v-tps-in">-</span></div>
-        <div class="item"><span class="k">decode</span><span class="v" id="v-tps-out">-</span></div>
-      </div>
-      <div class="btns">
-        <button id="btn-log">ログ</button>
-        <button id="btn-params">パラメータ</button>
-        <button id="btn-cline">Cline設定値</button>
-        <button id="btn-stop" disabled>停止</button>
-      </div>
+      <!-- 併走中 (2026-12-10): 「稼働モデル → 停止」のブロックを**稼働中モデル 1 件につき 1 段**
+           描画する。中身は vllmSlotHtml() が生成し、稼働中の集合が変わったときだけ
+           ensureVllmSlots() が差し替える（毎ポーリングで作り直すとボタンの disabled が
+           既定値に戻る）。稼働中が 0 件のときはプレースホルダ（NONE_SLOT）1 段を出す -->
+      <div id="vllm-slots"></div>
       <!-- モデル切替ポップアップと同じ一覧を常設表示し、この行の下から切替を実行できる -->
       <div id="panel-switch-warn"></div>
       <div class="model-list" id="panel-model-list"></div>
-      <button class="primary" id="panel-switch-go" disabled>切り替え実行</button>
+      <div class="switch-row">
+        <button class="primary" id="panel-switch-go" disabled>切り替え実行</button>
+        <!-- 併走起動 (2026-12-10): API の pairs に併走グループがあり、全員が一覧にいるときだけ出す -->
+        <button id="panel-pair-go" style="display:none" disabled>併走起動</button>
+      </div>
       <div class="job-log" id="panel-switch-log"></div>
     </div>
   </section>
@@ -946,15 +944,40 @@ function gaugeDefs() {
 let gages = [];
 
 // 現在値ゲージ行の末尾に追加する vLLM 情報のテキスト専用カード (ゲージ描画なし)。
-// ID は vLLM 行の #v-* と衝突させないため #vi-* とし、setV() のミラーで同一値を流し込む。
-const VINFO_CARD = `
-   <div class="gauge vinfo-card">
-     <div class="vi-row"><span class="v name" id="vi-model">-</span></div>
-     <div class="vi-row"><span class="k">ポート</span><span class="v" id="vi-port">-</span></div>
-     <div class="vi-row"><span class="k">状態</span><span class="v" id="vi-status">-</span></div>
-     <div class="vi-row"><span class="k">prefill</span><span class="v" id="vi-prefill">-</span></div>
-     <div class="vi-row"><span class="k">decode</span><span class="v" id="vi-decode">-</span></div>
-   </div>`;
+// 2026-12-10（併走対応）: **稼働中モデル 1 件につき 1 枚**出すため、固定の HTML 文字列ではなく
+// renderVinfoCards() が動的に組み立てる（三段目の vllm-slots と同じ集合・同じ suffix 規則）。
+// ID は三段目の v-* と衝突させないため vi-* とし、setV() のミラーで同一値を流し込む。
+// 稼働中が 0 件のときはプレースホルダ（NONE_SLOT）1 枚を出して「-」を表示する（従来どおり）。
+const VINFO_FIELDS = [
+  { key: "model", vi: "model", label: "" },
+  { key: "port", vi: "port", label: "ポート" },
+  { key: "status", vi: "status", label: "状態" },
+  { key: "tps-in", vi: "prefill", label: "prefill" },
+  { key: "tps-out", vi: "decode", label: "decode" },
+];
+
+function vinfoCardHtml(profile) {
+  const rows = VINFO_FIELDS.map((f) => {
+    const k = f.label ? `<span class="k">${f.label}</span>` : "";
+    const cls = f.key === "model" ? "v name" : "v";
+    return `<div class="vi-row">${k}<span class="${cls}" id="vi-${f.vi}-${profile}">-</span></div>`;
+  }).join("");
+  return `<div class="gauge vinfo-card" data-profile="${profile}">${rows}</div>`;
+}
+
+let vinfoSlotsKey = "";
+
+// スロット（稼働中モデルの集合）が変わったときだけカードを作り直す。
+// 毎ポーリングで作り直すとゲージ行のレイアウトが震えるため。
+function renderVinfoCards(st) {
+  const profiles = vllmSlotProfiles(st);
+  const key = profiles.join("\u0000");
+  if (key === vinfoSlotsKey) return;
+  vinfoSlotsKey = key;
+  const host = document.getElementById("host-cards");
+  host.querySelectorAll(".vinfo-card").forEach((el) => el.remove());
+  host.insertAdjacentHTML("beforeend", profiles.map(vinfoCardHtml).join(""));
+}
 
 // 半円ゲージ DOM 生成 (プラットフォーム確定後に呼ぶ)
 function buildHostCards() {
@@ -968,8 +991,12 @@ function buildHostCards() {
        <div class="gcanvas"><canvas id="${d.id}" width="${GW}" height="${GH_SINGLE}"></canvas></div>
        <div class="gsub"></div>
      </div>`;
-  }).join("") + VINFO_CARD;
+  }).join("");
   gages = defs.map((d) => new Gauge(d.id, d));
+  // innerHTML で vinfo カードも消える。renderVinfoCards() は集合が変わらないと何もしないので
+  // ここでキーをリセットして作り直させる
+  vinfoSlotsKey = "";
+  renderVinfoCards(currentStatus);
 }
 
 // 上限の実測値補正: amdgpu sysfs の cap/crit/max や NIC リンク速度が
@@ -1196,129 +1223,252 @@ for (const p of tabPanels) {
 </script>
 <script>
 // ------------------------------------------------------------- Tier 3 (vLLM)
-// vLLM 行 (#v-*) の表示を現在値カードのテキスト表示 (#vi-*) へミラーする対応表。
+// 2026-12-10（併走対応）: 「稼働モデル → 停止」のブロックを**稼働中モデル 1 件につき 1 段**描画する。
+// 要素 ID はプロファイル名をサフィックスに付ける:
+//   三段目の見出し     v-<key>-<profile>     （key は V_HEADLINE_KEYS）
+//   三段目のボタン     btn-<action>-<profile>（action は V_SLOT_ACTIONS）
+//   システムタブのカード vi-<vikey>-<profile> （vikey は V_TO_VI の値）
+// 稼働中が 0 件のときはプレースホルダスロット（NONE_SLOT）1 段を出して
+// 「稼働中のモデルなし」を表示する（従来どおり）。
+//
+// 三段目の見出しの表示を現在値カード（システムタブ上段）へミラーする。
 // setV() に集約するため、稼働モデルなしの "-" クリアや白/灰(stale)・up/down の色も両側へ同時に反映される。
-const V_MIRROR = {
-  "v-model": "vi-model",
-  "v-port": "vi-port",
-  "v-status": "vi-status",
-  "v-tps-in": "vi-prefill",
-  "v-tps-out": "vi-decode",
+const V_HEADLINE_KEYS = [
+  "model", "port", "status", "uptime", "pair", "rw", "kv", "e2e", "ttft", "tps-in", "tps-out",
+];
+const V_HEADLINE_LABELS = {
+  model: "稼働モデル", port: "ポート", status: "コンテナ状態", uptime: "稼働時間",
+  pair: "併走中", rw: "実行/待機", kv: "KVCache", e2e: "E2E", ttft: "TTFT",
+  "tps-in": "prefill", "tps-out": "decode",
 };
+// 三段目のキー → システムタブの vLLM カードのキー（この表に無いキーはカードに出さない）
+const V_TO_VI = {
+  model: "model", port: "port", status: "status", "tps-in": "prefill", "tps-out": "decode",
+};
+const V_SLOT_ACTIONS = ["log", "params", "cline", "stop"];
+const V_SLOT_ACTION_LABELS = {
+  log: "ログ", params: "パラメータ", cline: "Cline設定値", stop: "停止",
+};
+const NONE_SLOT = "__none__";
 
-function setV(id, text, cls) {
+function setV(slot, key, text, cls) {
   const cls2 = "v" + (cls ? " " + cls : "");
-  const el = document.getElementById(id);
-  el.textContent = text;
-  el.className = cls2;
-  const mid = V_MIRROR[id];
-  if (!mid) return;
-  const mel = document.getElementById(mid);
+  const el = document.getElementById(`v-${key}-${slot}`);
+  if (el) {
+    el.textContent = text;
+    el.className = cls2 + ` vk-${key}`;
+  }
+  const viKey = V_TO_VI[key];
+  if (!viKey) return;
+  const mel = document.getElementById(`vi-${viKey}-${slot}`);
   if (!mel) return;
   mel.textContent = text;
-  mel.className = cls2 + (mel.classList.contains("name") ? " name" : "");
-  if (mel.classList.contains("name")) mel.title = text; // 1行省略されたモデル名の救済
+  mel.className = cls2 + (key === "model" ? " name" : "");
+  if (key === "model") mel.title = text; // 1行省略されたモデル名の救済
 }
 
-// 入力/出力スループットの最終更新時刻(ms)。
+// 入力/出力スループットの最終更新時刻(ms)と E2E・TTFT・スループットの前回値保持は
+// **スロット（モデル）ごと**に持つ。2026-12-10（併走対応）: 以前はグローバル 1 組で
+// 「稼働 profile が変わったらリセット」していたが、併走中は表示対象がモデルによって
+// 切り替わるため、モデルごとに分けて取り違えを防ぐ。
 // 「更新」= API が非ゼロの新しい計測値を返した場合。0/null は更新とみなさない(前回値を保持)。
 // 同時更新(同じポーリング)なら等値 → 両方白。
-let tpsLastUpdate = { in: null, out: null };
+const slotTps = {};    // profile -> { in: null, out: null }
+const slotHeld = {};   // profile -> { e2e: null, ttft: null, in: null, out: null }
+const slotActive = {}; // profile -> 直近の poll で稼働中だったか（起動し直しの判定）
 
-// E2E・TTFT・入力/出力スループットの前回値保持(front 側)。
-// API の算出値が 0/None のとき前回値を維持表示する。稼働モデル消失・モデル切替でリセット。
-let heldMetrics = { e2e: null, ttft: null, in: null, out: null };
-let heldProfile = null;
+function slotState(profile) {
+  if (!slotTps[profile]) slotTps[profile] = { in: null, out: null };
+  if (!slotHeld[profile]) slotHeld[profile] = { e2e: null, ttft: null, in: null, out: null };
+  return { tps: slotTps[profile], held: slotHeld[profile] };
+}
+
+function resetSlotState(profile) {
+  slotTps[profile] = { in: null, out: null };
+  slotHeld[profile] = { e2e: null, ttft: null, in: null, out: null };
+}
 
 // 算出値が非ゼロなら保持値を更新して返す。0/null は保持値を返す(4 値共通)。
-function pickMetric(cur, key) {
+function pickMetric(profile, cur, key) {
+  const held = slotState(profile).held;
   if (cur != null && cur > 0) {
-    heldMetrics[key] = cur;
+    held[key] = cur;
     return cur;
   }
-  return heldMetrics[key];
+  return held[key];
 }
 
 // 稼働モデルなしのときに "-" へ戻す項目 (ポート 〜 出力スループット)。
-// 前回値保持 (heldMetrics) はモデル稼働中だけのものなので、稼働モデルがいない状態で
+// 前回値保持 (slotHeld) はモデル稼働中だけのものなので、稼働モデルがいない状態で
 // 古いポート・稼働時間・メトリクスを残さない。
-const V_METRIC_IDS = [
-  "v-port", "v-uptime", "v-rw", "v-kv",
-  "v-e2e", "v-ttft", "v-tps-in", "v-tps-out",
+const V_METRIC_KEYS = [
+  "port", "uptime", "rw", "kv", "e2e", "ttft", "tps-in", "tps-out",
 ];
 
-function clearVllmMetrics() {
-  for (const id of V_METRIC_IDS) setV(id, "-");
+function clearVllmMetrics(slot) {
+  for (const key of V_METRIC_KEYS) setV(slot, key, "-");
 }
 
+// ------------------------------------------------------------- 併走 (2026-12-10)
+// /api/vllm/status は併走中も次のキーを持つ:
+//   active  … 代表 1 件（actives の先頭。旧フロントとの後方互換用）
+//   actives … 稼働中の全モデル（compose 定義順）
+//   pairs   … 併走グループ {グループ名: [モード, モード]}
+// 表示・操作の対象は「選択中のプロファイル（稼働しているもの）」で、該当が
+// なければ代表にフォールバックする。selectedProfile は後段の script で宣言される
+// が、poll() は全 script の評価後に呼ばれるため参照時点では TDZ に入っていない。
+function activeList(st) {
+  if (!st) return [];
+  if (Array.isArray(st.actives)) return st.actives;
+  return st.active ? [st.active] : [];
+}
+
+function isActiveProfile(st, profile) {
+  return !!profile && activeList(st).some((a) => a.profile === profile);
+}
+
+// 三段目（とシステムタブのカード）のスロット集合 = 稼働中プロファイル（compose 定義順）。
+// 0 件のときはプレースホルダ 1 件（「稼働中のモデルなし」表示のため）
+function vllmSlotProfiles(st) {
+  const list = activeList(st).map((a) => a.profile);
+  return list.length ? list : [NONE_SLOT];
+}
+
+// 1 段分の HTML（見出し + ボタン）。ID はプロファイル名をサフィックスに付ける
+function vllmSlotHtml(profile) {
+  const items = V_HEADLINE_KEYS.map((key) => {
+    const cls = key === "model" ? "v name" : "v";
+    const kid = key === "status" ? ` id="k-status-${profile}"` : "";
+    return `<div class="item"><span class="k"${kid}>${V_HEADLINE_LABELS[key]}</span>` +
+      `<span class="${cls} vk-${key}" id="v-${key}-${profile}">-</span></div>`;
+  }).join("");
+  const btns = V_SLOT_ACTIONS.map((action) => {
+    const cls = action === "stop" ? ` class="btn-stop"` : "";
+    const dis = action === "stop" ? " disabled" : "";
+    return `<button type="button" id="btn-${action}-${profile}"${cls}${dis}>` +
+      `${V_SLOT_ACTION_LABELS[action]}</button>`;
+  }).join("");
+  return `<div class="vllm-slot" data-profile="${profile}">` +
+    `<div class="vllm-headline">${items}</div>` +
+    `<div class="btns">${btns}</div></div>`;
+}
+
+// スロットの DOM は「稼働中プロファイルの集合」が変わったときだけ作り直して
+// ボタンを紐付け直す。毎ポーリングで作り直すとボタンの disabled が既定値に戻り、
+// 開いているモーダルが閉じたり focus が飛ぶため。
+// 集合から外れたモデルの状態（前回値保持など）も破棄する。
+let vllmSlotsKey = "";
+
+function ensureVllmSlots(st) {
+  const profiles = vllmSlotProfiles(st);
+  const key = profiles.join("\u0000");
+  if (key === vllmSlotsKey) return profiles;
+  vllmSlotsKey = key;
+  document.getElementById("vllm-slots").innerHTML =
+    profiles.map(vllmSlotHtml).join("");
+  for (const q of Object.keys(slotTps)) {
+    if (!profiles.includes(q)) {
+      delete slotTps[q];
+      delete slotHeld[q];
+      delete slotActive[q];
+    }
+  }
+  for (const p of profiles) {
+    document.getElementById(`btn-log-${p}`).onclick = () => openLog(p);
+    document.getElementById(`btn-params-${p}`).onclick = () => openParams(p);
+    document.getElementById(`btn-cline-${p}`).onclick = () => openCline(p);
+    document.getElementById(`btn-stop-${p}`).onclick = () => openStop(p);
+  }
+  return profiles;
+}
+
+// 三段目を**稼働中モデル 1 件につき 1 段**描画する（2026-12-10 併走対応）。
+// スロットの DOM は集合が変わったときだけ ensureVllmSlots() が作り直し、ここでは
+// 値とボタンの可否だけを更新する。
 function renderVllm(st) {
-  const a = st.active;
-  // 停止ボタン: 稼働中モデルがあり、かつジョブ実行中でないときのみ有効
-  document.getElementById("btn-stop").disabled = !a || !!(st.switching);
-  // ログボタン: 稼働中モデルがあるときのみ有効 (読み取り専用なので切替中も表示可)
-  document.getElementById("btn-log").disabled = !a;
-  // Cline設定値ボタン: 稼働中モデルがあるときのみ有効 (読み取り専用なので切替中も表示可)
-  document.getElementById("btn-cline").disabled = !a;
+  const profiles = ensureVllmSlots(st);
+  renderVinfoCards(st);
+  const actives = activeList(st);
   // 切替ジョブ実行中は動作状況をコンテナ状態に同期する("切替中…" 赤)
   const swJob = st.switching && st.switching.kind === "switch" ? st.switching : null;
-  if (!a) {
-    // 稼働モデル消失: 保持値・白/灰状態をリセットし、ポート〜出力スループットを "-" にクリア
-    heldMetrics = { e2e: null, ttft: null, in: null, out: null };
-    heldProfile = null;
-    tpsLastUpdate = { in: null, out: null };
-    clearVllmMetrics();
-    setV("v-model", "稼働中のモデルなし");
-    setV("v-status", swJob ? "切替中…" : "停止中", swJob ? "hot" : "down");
-    return;
-  }
   const stopJob = st.switching && st.switching.kind === "stop" ? st.switching : null;
-  setV("v-model", a.profile);
-  setV("v-port", a.port != null ? String(a.port) : "-");
-  if (swJob) {
-    // 切替中: 旧モデルがまだ稼働中 / 新モデルのAPI未応答の遷移期間も動作状況を表示
-    setV("v-status", "切替中…", "hot");
-  } else if (stopJob && stopJob.profile === a.profile) {
-    // 稼働中 → 停止中…(赤) → 完了後は active が null になり「停止中」(灰)
-    setV("v-status", "停止中…", "hot");
-  } else {
-    // 長文推論中は /health が応答しなくても listener は生きている (busy)。
-    // 「API応答なし」は本当に応答が無いときだけ示す (2026-10-28 運用者要望)
-    // busy は「稼働中（推論中）」(赤) ではなく「推論中」(緑) にする (2026-10-30 運用者要望)
-    setV("v-status", a.health ? "稼働中" : (a.busy ? "推論中" : "API応答なし"),
-      a.health ? "up" : (a.busy ? "ok" : "warn"));
+
+  for (const p of profiles) {
+    const a = actives.find((x) => x.profile === p) || null;
+    // 停止ボタン: この段のモデルが稼働中があり、かつジョブ実行中でないときのみ有効
+    document.getElementById(`btn-stop-${p}`).disabled = !a || !!(st.switching);
+    // ログ / パラメータ / Cline設定値: 稼働中モデルがあるときのみ有効
+    // (読み取り専用なので切替中も表示可)。パラメータは従来常時 enabled だったが、
+    // 段ごとにモデルが固定になったため他 3 ボタンと揃えた
+    document.getElementById(`btn-log-${p}`).disabled = !a;
+    document.getElementById(`btn-params-${p}`).disabled = !a;
+    document.getElementById(`btn-cline-${p}`).disabled = !a;
+
+    const wasActive = !!slotActive[p];
+    slotActive[p] = !!a;
+
+    if (!a) {
+      // 稼働モデル消失（またはプレースホルダ段）: 保持値・白/灰状態をリセットし、
+      // ポート〜出力スループットを "-" にクリア
+      resetSlotState(p);
+      clearVllmMetrics(p);
+      setV(p, "model", "稼働中のモデルなし");
+      setV(p, "pair", "-");
+      setV(p, "status", swJob ? "切替中…" : "停止中", swJob ? "hot" : "down");
+      continue;
+    }
+    // 起動し直したばかり（前回非稼働）なら前回値を持ち越さない(エンジン別で値が非連続)。
+    // 以前は heldProfile（グローバル 1 値）の変化で判定していた
+    if (!wasActive) resetSlotState(p);
+
+    setV(p, "model", a.profile);
+    setV(p, "port", a.port != null ? String(a.port) : "-");
+    if (swJob) {
+      // 切替中: 旧モデルがまだ稼働中 / 新モデルのAPI未応答の遷移期間も動作状況を表示
+      setV(p, "status", "切替中…", "hot");
+    } else if (stopJob && stopJob.profile === p) {
+      // 稼働中 → 停止中…(赤) → 完了後は active が null になり「停止中」(灰)
+      setV(p, "status", "停止中…", "hot");
+    } else {
+      // 長文推論中は /health が応答しなくても listener は生きている (busy)。
+      // 「API応答なし」は本当に応答が無いときだけ示す (2026-10-28 運用者要望)
+      // busy は「稼働中（推論中）」(赤) ではなく「推論中」(緑) にする (2026-10-30 運用者要望)
+      setV(p, "status", a.health ? "稼働中" : (a.busy ? "推論中" : "API応答なし"),
+        a.health ? "up" : (a.busy ? "ok" : "warn"));
+    }
+    setV(p, "uptime", a.uptime_str || "-");
+    // 併走中: この段とは別に稼働しているモデルを一覧する（無ければ "-"）
+    const others = actives.filter((x) => x.profile !== p);
+    setV(p, "pair",
+      others.length ? others.map((x) => `${x.profile} (${x.port})`).join(" / ") : "-",
+      others.length ? "up" : "");
+    const mt = a.metrics || {};
+    const state = slotState(p);
+    const run = mt.requests_running != null ? Math.round(mt.requests_running) : "-";
+    const wait = mt.requests_waiting != null ? Math.round(mt.requests_waiting) : "-";
+    setV(p, "rw", run === "-" && wait === "-" ? "-" : run + " / " + wait);
+    setV(p, "kv", mt.kv_cache_usage_pct != null ? mt.kv_cache_usage_pct.toFixed(1) + " " : "-");
+    // E2E・TTFT: 0/None のとき前回値を維持表示
+    const e2e = pickMetric(p, mt.e2e_latency_s, "e2e");
+    const ttft = pickMetric(p, mt.ttft_s, "ttft");
+    setV(p, "e2e", e2e != null ? e2e.toFixed(1) + " s" : "-");
+    setV(p, "ttft", ttft != null ? ttft.toFixed(2) + " s" : "-");
+    // スループットの白/灰: 最終更新(非ゼロ計測)が新しい側が白、古くなった側が灰。
+    // 同じポーリングで両方更新なら(同一時刻)次更新まで両白、片方が更新されなければ前回の色を維持。
+    const nowTs = Date.now();
+    const tpsIn = pickMetric(p, mt.prompt_tokens_per_s, "in");
+    const tpsOut = pickMetric(p, mt.generation_tokens_per_s, "out");
+    const inUpdated = mt.prompt_tokens_per_s != null && mt.prompt_tokens_per_s > 0;
+    const outUpdated = mt.generation_tokens_per_s != null && mt.generation_tokens_per_s > 0;
+    if (inUpdated) state.tps.in = nowTs;
+    if (outUpdated) state.tps.out = nowTs;
+    const inWhite = state.tps.in != null && state.tps.in >= state.tps.out;
+    const outWhite = state.tps.out != null && state.tps.out >= state.tps.in;
+    setV(p, "tps-in", tpsIn != null ? tpsIn.toFixed(1) + " tok/s" : "-",
+      inWhite ? "" : "stale");
+    setV(p, "tps-out", tpsOut != null ? tpsOut.toFixed(1) + " tok/s" : "-",
+      outWhite ? "" : "stale");
   }
-  setV("v-uptime", a.uptime_str || "-");
-  // モデル切替(稼働 profile 変化)で保持値・白/灰状態をリセット(エンジン別で値が非連続)
-  if (a.profile !== heldProfile) {
-    heldMetrics = { e2e: null, ttft: null, in: null, out: null };
-    tpsLastUpdate = { in: null, out: null };
-    heldProfile = a.profile;
-  }
-  const mt = a.metrics || {};
-  const run = mt.requests_running != null ? Math.round(mt.requests_running) : "-";
-  const wait = mt.requests_waiting != null ? Math.round(mt.requests_waiting) : "-";
-  setV("v-rw", run === "-" && wait === "-" ? "-" : run + " / " + wait);
-  setV("v-kv", mt.kv_cache_usage_pct != null ? mt.kv_cache_usage_pct.toFixed(1) + " " : "-");
-  // E2E・TTFT: 0/None のとき前回値を維持表示
-  const e2e = pickMetric(mt.e2e_latency_s, "e2e");
-  const ttft = pickMetric(mt.ttft_s, "ttft");
-  setV("v-e2e", e2e != null ? e2e.toFixed(1) + " s" : "-");
-  setV("v-ttft", ttft != null ? ttft.toFixed(2) + " s" : "-");
-  // スループットの白/灰: 最終更新(非ゼロ計測)が新しい側が白、古くなった側が灰。
-  // 同じポーリングで両方更新なら(同一時刻)次更新まで両白、片方が更新されなければ前回の色を維持。
-  const nowTs = Date.now();
-  const tpsIn = pickMetric(mt.prompt_tokens_per_s, "in");
-  const tpsOut = pickMetric(mt.generation_tokens_per_s, "out");
-  const inUpdated = mt.prompt_tokens_per_s != null && mt.prompt_tokens_per_s > 0;
-  const outUpdated = mt.generation_tokens_per_s != null && mt.generation_tokens_per_s > 0;
-  if (inUpdated) tpsLastUpdate.in = nowTs;
-  if (outUpdated) tpsLastUpdate.out = nowTs;
-  const inWhite = tpsLastUpdate.in != null && tpsLastUpdate.in >= tpsLastUpdate.out;
-  const outWhite = tpsLastUpdate.out != null && tpsLastUpdate.out >= tpsLastUpdate.in;
-  setV("v-tps-in", tpsIn != null ? tpsIn.toFixed(1) + " tok/s" : "-",
-    inWhite ? "" : "stale");
-  setV("v-tps-out", tpsOut != null ? tpsOut.toFixed(1) + " tok/s" : "-",
-    outWhite ? "" : "stale");
 }
 
 // ------------------------------------------------------------- ポーリング
@@ -1478,7 +1628,8 @@ if (typeof HTMLDialogElement !== "undefined" && !("closedBy" in HTMLDialogElemen
 
 // 1 件のコンテナ情報を .model-item 要素にする (モーダル一覧とパネル常設一覧で共通)
 function makeModelItem(c, st, sw) {
-  const isCurrent = st.active && st.active.profile === c.profile;
+  // 併走中 (2026-12-10): 代表 1 件ではなく、稼働中の全モデルを「現在稼働中」にする
+  const isCurrent = isActiveProfile(st, c.profile);
   const isTarget = sw && sw.profile === c.profile;
   let cls = "", meta;
   if (isTarget) {
@@ -1527,14 +1678,16 @@ function updateSwitchButtons(st) {
   const btn = document.getElementById("panel-switch-go");
   if (!btn) return;
   const busy = !!(st && st.switching);
-  const active = st && st.active ? st.active.profile : null;
+  // 併走中 (2026-12-10): 「すでに稼働中」は代表 1 件ではなく稼働中の全モデルで判定する
+  const already = isActiveProfile(st, selectedProfile);
   // modelctl (WSL): 重み未導入モードは切替対象にできない (compose 側は ready 未定義で常時 true)
   const sel = st && st.containers ? st.containers.find((c) => c.profile === selectedProfile) : null;
   const blocked = !!sel && sel.ready === false;
   // ヘッダのプルダウンで RAG を選んだときはパネルの「切り替え実行」の対象外 (RAG は起動/停止)
   const isRag = selectedProfile === RAG_VALUE;
-  btn.disabled = busy || !selectedProfile || isRag || selectedProfile === active || blocked;
+  btn.disabled = busy || !selectedProfile || isRag || already || blocked;
   btn.textContent = selectedProfile && !isRag ? "切り替え実行: " + selectedProfile : "切り替え実行";
+  updatePairButton(st);
   renderHdrSwitchBtn();
 }
 
@@ -1598,6 +1751,62 @@ async function runSwitch() {
 
 document.getElementById("panel-switch-go").onclick = runSwitch;
 
+// ------------------------------------------------------------- 併走起動 (2026-12-10)
+// API の pairs = {グループ名: [モード, モード]}。全員がモデル一覧にいてジョブ実行中で
+// ないときだけ「併走起動」を出す。実行すると排他切替の switch_models.sh ではなく
+// pair_up.sh が「他を止めて 2 つを同時に載せる」を動く。
+// 2 件以上のグループを描画する UI が無いので、1 件のときだけ出す。
+function pairGroupName(st) {
+  const pairs = (st && st.pairs) || {};
+  const names = Object.keys(pairs);
+  if (names.length !== 1) return null;
+  const modes = pairs[names[0]] || [];
+  if (!modes.length) return null;
+  const containers = (st && st.containers) || [];
+  return modes.every((m) => containers.some((c) => c.profile === m)) ? names[0] : null;
+}
+
+function updatePairButton(st) {
+  const btn = document.getElementById("panel-pair-go");
+  if (!btn) return;
+  const group = pairGroupName(st);
+  btn.style.display = group ? "" : "none";
+  btn.disabled = !group || !!(st && st.switching);
+  btn.textContent = group ? "併走起動: " + group : "併走起動";
+}
+
+async function runPair(group) {
+  // 実行から HDR_MANUAL_MS は自動追随を止める (runSwitch と同じ猶予)
+  markHdrManual();
+  const btn = document.getElementById("panel-pair-go");
+  btn.disabled = true;
+  const logEl = document.getElementById("panel-switch-log");
+  logEl.style.display = "block";
+  logEl.textContent = `併走起動: ${group} ...\n`;
+  try {
+    const r = await fetch(API + "/api/vllm/switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: group }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      logEl.textContent += "エラー: " + (err.detail || r.status) + "\n";
+      btn.disabled = false;
+      return;
+    }
+    logEl.textContent += "バックグラウンド実行中。進捗は自動更新されます。\n";
+  } catch (e) {
+    logEl.textContent += "リクエスト失敗: " + e + "\n";
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("panel-pair-go").onclick = () => {
+  const group = pairGroupName(currentStatus);
+  if (group) runPair(group);
+};
+
 // ------------------------------------------------- ヘッダ行のモデル選択プルダウンと切替ボタン
 // LLM 一覧 + RAG (リスト上は一番下) を並べ、選択値 selectedProfile はパネル常設一覧と共有する。
 // 選択中がロード済 (現在稼働中) のモデルなら、切替ボタンは停止ボタンになる。
@@ -1611,7 +1820,7 @@ function hdrModelOptions() {
     const notReady = c.ready === false;
     let suffix = "";
     if (notReady) suffix = " (重み未導入)";
-    else if (st.active && st.active.profile === c.profile) suffix = " (稼働中)";
+    else if (isActiveProfile(st, c.profile)) suffix = " (稼働中)";
     opts.push([c.profile, c.profile + suffix, notReady]);
   }
   // RAG 環境が無いプラットフォーム (WSL) は RAG を選択肢に出さない。
@@ -1650,7 +1859,6 @@ function renderHdrSwitchBtn() {
   if (!btn) return;
   const st = currentStatus;
   const busy = !!(st && st.switching);
-  const active = st && st.active ? st.active.profile : null;
   const cont = st && st.containers ? st.containers.find((c) => c.profile === selectedProfile) : null;
   let mode = "switch", label = "切替", dis = true;
   if (selectedProfile === RAG_VALUE) {
@@ -1658,7 +1866,8 @@ function renderHdrSwitchBtn() {
     if (ragStatus && ragStatus.running) { mode = "stop"; label = "停止"; }
     else label = "起動";
     dis = busy;
-  } else if (selectedProfile && selectedProfile === active) {
+  } else if (isActiveProfile(st, selectedProfile)) {
+    // 併走中 (2026-12-10): 代表 1 件ではなく稼働中の全モデルで判定する
     mode = "stop"; label = "停止"; dis = busy;
   } else if (selectedProfile) {
     dis = busy || !cont || cont.ready === false;
@@ -1680,8 +1889,8 @@ document.getElementById("hdr-switch-btn").onclick = () => {
     openRagModal(ragStatus && ragStatus.running ? "stop" : "start");
     return;
   }
-  const active = currentStatus && currentStatus.active ? currentStatus.active.profile : null;
-  if (selectedProfile && selectedProfile === active) { openStopModal(); return; }
+  // 併走中 (2026-12-10): 稼働中の全モデルで判定する（代表 1 件ではない）
+  if (isActiveProfile(currentStatus, selectedProfile)) { openStop(selectedProfile); return; }
   if (!selectedProfile) return;
   // 表示中のタブは維持したまま切替を実行する (進捗ログはモデルタブのパネルに出る)
   runSwitch();
@@ -1690,10 +1899,17 @@ document.getElementById("hdr-switch-btn").onclick = () => {
 
 <script>
 // ------------------------------------------------------------- モデル停止モーダル
-// モデル停止の確認モーダル (vLLM パネルの「停止」とヘッダ行の「停止」ボタンから呼ぶ)
-function openStopModal() {
-  const a = currentStatus && currentStatus.active;
+// モデル停止の確認モーダル。2026-12-10（併走対応）: 三段目はモデルごとに段を持つため、
+// 「停止」ボタンは各段のモデルを直接指す（openStop(profile)）。ヘッダ行の「停止」は
+// 選択中のプロファイル（稼働しているもの）を指す。以前は openStopModal() が
+// 「選択中 or 代表」を stop-go の実行時にもう一度解決していたため、モーダルを開いた
+// 後に選択が変わると別のモデルを止めることがあった。開いた時点のモデルを固定する。
+let stopProfile = null;
+
+function openStop(profile) {
+  const a = (activeList(currentStatus) || []).find((x) => x.profile === profile) || null;
   if (!a) return;
+  stopProfile = profile;
   const logEl = document.getElementById("stop-log");
   logEl.textContent = "";
   logEl.style.display = "none";
@@ -1704,13 +1920,11 @@ function openStopModal() {
   openModal("modal-stop");
 }
 
-document.getElementById("btn-stop").onclick = () => openStopModal();
-
 document.getElementById("stop-cancel").onclick = () => closeModal("modal-stop");
 
 document.getElementById("stop-go").onclick = async () => {
-  const a = currentStatus && currentStatus.active;
-  if (!a) return;
+  const profile = stopProfile;
+  if (!profile) return;
   const btn = document.getElementById("stop-go");
   const logEl = document.getElementById("stop-log");
   let failed = false;
@@ -1722,7 +1936,7 @@ document.getElementById("stop-go").onclick = async () => {
     const r = await fetch(API + "/api/vllm/stop", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile: a.profile }),
+      body: JSON.stringify({ profile: profile }),
     });
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
@@ -1844,20 +2058,21 @@ let logProfile = null;
 let logLines = [];
 let logSearchTerm = "";
 
-document.getElementById("btn-log").onclick = () => {
-  const a = currentStatus && currentStatus.active;
+// 三段目の各段の「ログ」ボタンから呼ばれる（引数はその段のモデル・2026-12-10 併走対応）
+function openLog(profile) {
+  const a = (activeList(currentStatus) || []).find((x) => x.profile === profile) || null;
   if (!a) return;
-  logProfile = a.profile;
+  logProfile = profile;
   logSearchTerm = "";
   logLines = [];
   const input = document.getElementById("log-search-input");
   input.value = "";
   input.classList.add("hidden");
   document.getElementById("log-title").textContent =
-    a.profile + "の実行ログ";
+    profile + "の実行ログ";
   loadLog();
   openModal("modal-log");
-};
+}
 
 // ログは「ユーザーが末尾付近にいるときだけ」追従させる。2 秒ごとの更新で
 // 遡って読んでいる人を末尾に引き戻さない (該当ガイドなし → 素の JS で実装)
@@ -1925,13 +2140,14 @@ document.getElementById("log-download").onclick = () => {
 // ------------------------------------------------------------- パラメータモーダル
 let paramsProfile = null;
 
-document.getElementById("btn-params").onclick = async () => {
+async function openParams(profile) {
   const st = currentStatus;
-  if (!st || !st.active) {
+  // 2026-12-10: 三段目はモデルごとに段を持つため、押した段のモデルをそのまま見る
+  if (!isActiveProfile(st, profile)) {
     alert("稼働中のモデルがありません");
     return;
   }
-  paramsProfile = st.active.profile;
+  paramsProfile = profile;
   document.getElementById("params-title").textContent =
     "パラメータ表示・編集 (" + paramsProfile + ")";
   const body = document.getElementById("params-body");
@@ -1965,7 +2181,7 @@ document.getElementById("btn-params").onclick = async () => {
     trErr.appendChild(tdErr);
     body.appendChild(trErr);
   }
-};
+}
 
 document.getElementById("params-close").onclick = () => closeModal("modal-params");
 
@@ -2012,14 +2228,18 @@ document.getElementById("params-save").onclick = async () => {
 // ------------------------------------------------------------- Cline設定値モーダル
 let clineData = null;
 
-document.getElementById("btn-cline").onclick = async () => {
-  const a = currentStatus && currentStatus.active;
-  if (!a) return;
+async function openCline(profile) {
+  // 三段目の各段の「Cline設定値」ボタンから呼ばれる（引数はその段のモデル）。
+  // 2026-12-10: 併走中は Cline に貼れる設定がモデルごとに違うため、
+  // どの段のボタンを押したかがそのまま設定対象になる
+  if (!isActiveProfile(currentStatus, profile)) return;
   const content = document.getElementById("cline-content");
   content.innerHTML = "<div class='cline-loading'>読み込み中...</div>";
   openModal("modal-cline");
   try {
-    clineData = await fetchJson(API + "/api/vllm/cline");
+    clineData = await fetchJson(
+      API + "/api/vllm/cline?profile=" + encodeURIComponent(profile)
+    );
     renderCline();
   } catch (e) {
     clineData = null;
@@ -2030,7 +2250,7 @@ document.getElementById("btn-cline").onclick = async () => {
     err.textContent = "取得失敗: " + e;
     content.appendChild(err);
   }
-};
+}
 
 function renderCline() {
   const d = clineData;

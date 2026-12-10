@@ -102,6 +102,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [2026-12-06 更新の WSL 反映: qwen3vl（Qwen3-VL-8B・画像識別 / port 8095）追加](#2026-12-06-更新の-wsl-反映-qwen3vlqwen3-vl-8b画像識別--port-8095追加本機--whitebear2026-wsl)
 - [2026-12-07 更新の WSL 反映: basaltQ4（Qwen4-35B-A3B / port 8096・ctx 1M）追加と basalt メトリクスの順序修正](#2026-12-07-更新の-wsl-反映-basaltq4qwen4-35b-a3b--port-8096ctx-1m追加と-basalt-メトリクスの順序修正本機--whitebear2026-wsl)
 - [2026-12-08 更新の WSL 反映: basaltQ4ML（Qwen4 Multilingual-Fix 焼き込み pack・port 8096 を共有）追加](#2026-12-08-更新の-wsl-反映-basaltq4mlqwen4-multilingual-fix-焼き込み-pack・port-8096-を共有追加本機--whitebear2026-wsl)
+- [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--whitebearatom1)
 
 
 
@@ -6760,4 +6761,164 @@ SHA-256 `cc61c59f…626394`）を使う。全容と品質実測は `~/llm/basalt
 `false / 0.6`、再起動後は `true / 1.0`）。`context_max` は bridge の `context_length` が優先されるため
 差異が見えにくく、気づきにくい。
 
+## clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)
 
+`~/llm` 側で **clef-flash（8036）と Qwen3-VL-8B-Instruct-FP8（8013）の 2 モデル併走**を追加した。
+GB10 は CPU/GPU 統一メモリ（121.6 GiB）なので、`~/llm` 側で両者の予算を削減した前提
+（`qwen3vl` の `--gpu-memory-utilization` 0.50 → **0.25** / `clef_flash` の KV プール・前処理キャッシュ・
+mm worker・`--max-running-requests` 縮小）。詳細な予算と実測は
+`~/llm/docs/plan-20261210-clefvl-parallel.md`（llm 側）。**本リポジトリは「2 件同時に稼働しても
+表示・操作・メトリクスが壊れない」ための追従**。
+
+### 変更したファイル
+
+| ファイル | 変更 |
+|---|---|
+| `api/vllm.py` | ① `get_status()` を **`actives[]` + 代表 `active` + `pairs`** へ。単一 active の組み立てを `_active_state(profile, info, st)` へ切り出し（呼び出し元が取得済みの `docker inspect` 結果を渡すため**二重実行も解消**）② status 用キャッシュ `_engine_cache` / `_model_name_cache` / `_logs_cache` / `_metrics_ts` を **base（ポート）単位**の dict 化 ③ vLLM / SGLang の prev スロットを**プロファイル接頭付き**に（`_tps_of` は `.get()` 化して KeyError を防止）④ `_sglang_metrics(pm, profile)` / `_tensorfold_metrics(pm, base)` ⑤ `get_cline_config(profile=None)` ⑥ `switch_model()` が併走グループ `PAIR_GROUPS` を受理して `~/llm/compose/pair_up.sh` を実行（`PAIR_GROUPS` は **`~/llm/compose/pair_groups.txt` から読む**・無い機は組み込みの既定値にフォールバック） ⑦ `_get_status_modelctl()` も `actives` / `pairs` キーを返すよう形状を揃えた |
+| `api/vllm.py`（**既存不具合 2 件の修正**・併走とは別件） | ⑧ `_join_command_items()` 新設 + `_service_command_lines()` が**リスト形式の `command:`**（と `command: \|`）を解析 ⑨ `_yaml_quote()` 新設 + `_set_param_in_compose()` がリスト形式の値を書き換える（引用符スタイルを保持・**書き換える先が 0 件のとき `ValueError`**） ⑩ `CLINE_MODEL_TABLE` に `clefflash` を追加（`decision_only` 新キー）+ **`qwen3vl` は WSL 側（2026-12-06・UD-Q4_K_XL / 8095）の既存値を本機 FP8 版（8013）と 1 エントリに統合**（推奨値が完全一致・詳細は後述）+ `get_cline_config()` の判定を `profile in ("clef", "clefflash")` へ。詳細は後述の「既存の不具合 2 件」 |
+| `api/main.py` | `/api/vllm/cline` に `profile` クエリ追加（未指定なら代表）。モジュール冒頭の API 一覧を更新 |
+| `front/index.html` | `activeList()` / `isActiveProfile()` ヘルパ追加。「併走中」項目（`v-pair`）追加。モデル一覧の「現在稼働中」・切替/停止ボタン・ヘッダ判定を `actives` ベースに。**「併走起動」ボタン**（`#panel-pair-go`・API の `pairs` から描画）。三段目とシステムタブの**モデル別表示**は後述の「併走時の表示」 |
+
+### API の形状変化（後方互換あり）
+
+```
+GET /api/vllm/status
+  containers : 従来どおり全プロファイル（running フラグ）
+  actives    : 【新】稼働中の全モデル（compose 定義順）。各要素は旧 active と同じキー
+  active     : 代表 1 件（actives の先頭）。**旧フロント・他利用者との後方互換用に維持**
+  pairs      : 【新】併走グループ {グループ名: [モード, モード]}（現行 = clefvl: clefflash + qwen3vl。**正本は ~/llm/compose/pair_groups.txt**）
+  last_active: 代表 1 件（永続化は単一値なので代表だけ書く）
+
+GET /api/vllm/cline?profile=<mode>
+  profile 省略時 = 代表。指定モデルが稼働中でなければ 409（"… は稼働していません"）
+
+POST /api/vllm/switch  {"profile": "clefvl"}
+  併走グループ名は compose プロファイルではなく**合成モード**。switch_models.sh ではなく
+  pair_up.sh をバックグラウンドジョブとして実行（kind は従来どおり "switch"）
+```
+
+### 併走時の表示（2026-12-10 運用者要望で追加）
+
+**併走中は「1 モデルぶんしかなかった」三段目とシステムタブを、稼働中のモデル 1 件につき
+1 段（1 枚）へ増やした。** 要素 ID はプロファイル名をサフィックスに付けるため、装飾は
+ID セレクタではなくクラス（`.vllm-headline` / `.vk-*` / `.btn-stop`）で当てる。
+
+| 場所 | 併走時（2 モデル） | 単独時 | 停止中 |
+|---|---|---|---|
+| **システムタブ 上段**（現在値カード行の末尾） | `vLLM` 情報のカードが **2 枚**（モデルごとにポート / 状態 / prefill / decode） | 1 枚（従来どおり） | プレースホルダ 1 枚（「-」） |
+| **モデルタブ「vLLM / モデル」段** | 「稼働モデル → 停止」のブロックが **2 段**（段間は border で区切り） | 1 段（従来どおり） | 1 段（「稼働中のモデルなし」/「停止中」・ボタン無効） |
+
+- 各段の**「併走中」項目は、その段とは別に稼働しているモデル**を出す
+  （`clefflash` 段なら `qwen3vl (8013)`）。
+- 各段のボタン（ログ / パラメータ / Cline設定値 / 停止）は**その段のモデルを直接指す**。
+  以前は「選択中プロファイル、無ければ代表」へフォールバックしていたため、併走中に
+  見ようとしていたモデルと違うモデルのログが開くことがあった。停止も同様に、モーダルを
+  開いた時点のモデルを固定した（`stopProfile`）。
+- **スロットの DOM は「稼働中プロファイルの集合」が変わったときだけ作り直す**
+  （`ensureVllmSlots()`）。毎ポーリング（2 秒）で作り直すと `disabled` が既定値に戻り、
+  開いているモーダルが閉じたり focus が飛ぶため。前回値保持も `slotTps` / `slotHeld` /
+  `slotActive` を**モデルごと**に分けた（旧実装はグローバル 1 値 `heldProfile` で
+  「稼働 profile が変わったらリセット」していた）。
+- 稼働中 0 件のときは `NONE_SLOT`（`__none__`）というプレースホルダ 1 段を出し、
+  従来どおり「稼働中のモデルなし」「停止中」を表示する（三段目が消えない）。
+- パラメータボタンは従来 `disabled` を設定していなかったが、段ごとにモデルが固定された
+  ため他 3 ボタンと揃えて `!a` のとき無効にした。
+
+### base 単位キャッシュが必須だった理由
+
+`_engine_cache` などは**単一スロット + base 一致で有効判定**だった。1 モデル運用では無害だが、
+2 base（8036 / 8013）を 2 秒間隔で交互に引くと**poll ごとに相互 invalidate** され、
+エンジン種別の判定プロブ（`/metrics` → serviceinfo → `/v1/models`・最大 8 秒）と `docker logs`、
+`/v1/models` を毎回払うことになった。さらに旧実装は「base が変わったら `last` を破棄」しており、
+これは*単一スロットで前機種の種別が継承される*問題への措置だった。エントリが base ごとに分かれれば
+その問題も自動的に消える（他モデルの種別が継承されることはない）。
+
+prev スロット（トークン差分）も同様に、`sg_pre` / `vllm_pre` はエンジン別なので今回の 2 モデルでは
+衝突しなかったが、**秒カウンタを持たないビルドのフォールバック**を使うと `ts` / `prompt` /
+`generation` の汎用キーを両モデルが共有して差分が壊れる。よって slot 名にプロファイル接頭を付けた。
+
+### 反映手順と検証
+
+```bash
+sudo systemctl restart dgx-spark-api        # api/ と front/ の変更を反映（2026-12-10 実施済み）
+sleep 20 && curl -fsS localhost:8080/api/vllm/status | python3 -m json.tool
+# → actives に 2 件 / active = 代表（clefflash）/ pairs = {"clefvl": [...]}
+curl -fsS "localhost:8080/api/vllm/cline?profile=qwen3vl"   # Cline に貼れるのは qwen3vl 側
+```
+
+- **静的・合成検証は実施済み**（モデルの起動・切替なし）: `py_compile` / venv での `import vllm, main` /
+  `_load_profiles()` 実行走査（compose 編集後も 7 プロファイルとも従来どおり）/
+  合成データで `get_status()`・`_sglang_metrics()`・`get_cline_config()`・`switch_model()` を検証し **16 項目 PASS**
+- **検証済み（2026-12-10・本サービスの再起動を伴わずに）**: 一時的に `127.0.0.1:8099` へ新コードの
+  uvicorn を立てて、併走中の 2 モデルに対して確認 → `actives` **2 件**・代表 `active`（`clefflash`）・
+  `pairs`・**各 active の `logs` がそれぞれのコンテナのもの**（非混線）・status 組み立て **1.1 秒**
+  （3 回連続で安定 = base 単位キャッシュが機能）・`/api/vllm/cline?profile=` の解決・
+  停止中プロファイルの **409**。~~フロントの描画は未確認（本機に JS 実行環境が無いため）~~ →
+  **訂正（2026-12-10）: 本機には `google-chrome` があり headless で検証できた**。後述の「併走時の表示」参照
+- **フロントの描画は headless Chrome で検証済み**（`google-chrome --headless=new --dump-dom`）。
+  実 API から拾ったレスポンスを再生する一時的なモックサーバ（`/tmp/mockapi/`・git 管理外）を
+  立て、`/api/vllm/status` だけを差し替えて 4 ケースを確認 → **いずれも JS エラー 0 件**:
+  併走 2 件（三段目 2 段・システムタブ 2 枚・値と「併走中」項目が正しい）/ 稼働 0 件
+  （プレースホルダ 1 段・全ボタン disabled）/ 切替中（両段「切替中…」・停止 disabled）/
+  停止中（その段だけ「停止中…」）。旧 ID（`btn-stop` / `v-model` / `vi-model` 等）の残参照もゼロ。
+- **残（ブラウザでの目視のみ）**: 2 秒ポーリングを 1 分続けた体感と、「併走起動」ボタン・
+  Clineダイアログ・パラメータパネルの実操作。
+  サーマルは `THERMAL_GROUPS=1` の drop-in がコンテナ非依存の常時監視なので**設定変更不要**。
+  実測では併走中の同時負荷で acpitz 最大 **85 ℃**（CPU_HIGH 88）・GPU 84 ℃ しきい値で
+  **`locked_mhz=1665` 発動**（解放は 78 ℃ 以下 10 秒継続）を確認、ガードは正しく働いた
+- ★ **併走検証中に見つかった既存の不具合 2 件 → 2026-12-10 に修正済み**
+  （どちらも 2026-12-09 の qwen3vl 追加時から存在し、併走対応の差分では導入していない）:
+  1. **`_service_command_lines()` がリスト形式の `command:` を読めなかった**
+     - 症状: `qwen3vl_8b_fp8` の `command:` は YAML リスト形式（`- vllm` / `- serve` / …）なので
+       `None` を返し、`/api/vllm/cline` の `context_max` が **None**・`supports_images` が false・
+       **パラメータパネルが空**・パラメータ編集（再作成）も効かない。
+       対照に `clef_flash`（`command: >` 形式）は正常に読めていた
+     - 修正（**読み取り側と書き込み側の両方**）: `_join_command_items()` を新設し、リスト要素を
+       「フラグと値」の 1 行に結合（`_command_flag_value` / `_command_has_flag` / `get_params` は
+       すべて 1 行 2 列前提）。`command: |` も受理。**`_set_param_in_compose()` もリスト形式に
+       対応**（`- --flag` の次要素が値・引用符のスタイルを保持・`_yaml_quote()` 新設）。
+       読み取り側だけ直すと「保存は成功したがコンテナは古い値で再作成される」無言失敗になるため、
+       **書き換える先が 0 件のとき `ValueError`**（`=api/vllm/params` POST は 409 になる）
+  2. **`CLINE_MODEL_TABLE` に `clefflash` のエントリが無かった**（キーは旧名 `clef` のみ）。
+     `qwen3vl` は **WSL 側が先に登録済み**（2026-12-06・UD-Q4_K_XL / port 8095）で、本機の
+     **FP8 版（2026-12-10・port 8013）と推奨値が完全一致していたため 1 エントリに統合**した
+     （dict キーの重複は片方が黙って上書きされるため分けない）。
+     - 症状: `decision_only` が常に false（判定は `profile == "clef"`）・`supports_images` false・
+       `context_max` 262,144（clef-flash の実効上限は 16,384）。本機の `qwen3vl` も未登録で既定値。
+       → Cline 設定値ダイアログが clef-flash を「chat に使える・ctx 262,144」と誤表示していた
+     - 修正: **`clefflash`** = `images` True / `decision_only` True（新キー）/ `context_max` 16384 /
+       `max_output` 0・0 / `temperature` 0.0 を**新規追加**。**`qwen3vl`** = `images` True /
+       `context_max` 131072 / `max_output` 8192・32768 / `temperature` 0.7（公式推奨）は
+       **WSL 側の既存値をそのまま使い、本機 FP8 版の出所をコメントへ追記**。
+       `get_cline_config()` の判定を `profile in ("clef", "clefflash")` に変更。**SGLang の
+       `/v1/models` は `input_modalities` / `output_modalities` / `n_ctx` を返さない**（実測:
+       `id` / `owned_by=sglang` / `max_model_len` のみ）ため `clefflash` の `decision_only` は
+       表の静的値を使い、実効上限は `--max-prefill-tokens` から読む。`clef`（WSL / llama.cpp 版）は
+       従来どおり `/v1/models` 動的判定 + `--ubatch-size`
+  - **修正後の実測**（一時的なポート 8099・本番サービスは再起動せず・モデルには触れずに検証）:
+    `clefflash` → `decision_only=true` / `supports_images=true` / `context 16384` / `reasoning=['None']`、
+    `qwen3vl` → `context 131072` / `supports_images=true` / `temperature 0.7`、
+    `/api/vllm/params?qwen3vl` → **14 行**（編集可能 5 件）。回帰として `clef_flash` 16 行 /
+    `qwen38_27b_hermes` 25 行 / TabbyAPI 単一行 3 行 / `actives` 2 件はいずれも不変。
+    書き込み側は**実 compose ではなくコピー**に対して 14 項目検証（引用符スタイル保持・
+    他フラグ非破壊・未知フラグ/サービスは `ValueError` でファイル非書込み・差し戻し後差分ゼロ・
+    差し替え後も `docker compose config` が通る）
+  - 再発防止: `~/llm` 側 README チェックリスト **#8**（モデル追加時に `CLINE_MODEL_TABLE` へ 1 件足す）
+    が qwen3vl / clefflash で未実施だったのが原因。**compose の `command:` をリスト形式で書く場合は
+    パラメータパネルと Cline 設定値を実際に開いて確認すること**。以前は表示が空でも保存は成功して
+    （無言で）古い値のまま再作成していたため、2026-12-10 以降は `ValueError`（HTTP 409）で止まる
+- **起動手順は llm 側**: `clefvl`（= `~/llm/compose/clefvl.sh` → `pair_up.sh clefvl`）。
+  排他切替（`clefflash` / `qwen3vl` 単独）は従来どおり**他を全停止**して 1 本を載せる
+- **リベース統合の記録（2026-12-10・push 直前）**: GitHub 側に **WSL 側の 10 コミット**
+  （basalt 2 モード / basaltQ4 / basaltQ4ML / qwen3vl（WSL・8095）/ basalt の prefill 実計算トークン基準化）が
+  先行していたため `git rebase origin/main` で取り込んだ。**競合 2 箇所**を解決:
+  1. `api/vllm.py` の `CLINE_MODEL_TABLE` — `qwen3vl` を WSL（UD-Q4_K_XL / port 8095）と
+     本機（FP8 / port 8013）の両方が定義していたが**推奨値が完全一致**
+     （images True / context_max 131072 / max_output 8192・32768 / temperature 0.7）だったため
+     **1 エントリに統合**（dict キーの重複は片方が黙って上書きされるため分けない）。
+     出所（どちらの環境か / エンジン / ポート）はコメントへ移した。
+  2. `README.md` の末尾節と目次 — 時系列の節追加が衝突しただけなので**両方残し**
+     時系列順（WSL 2026-12-05〜12-08 → 本機 2026-12-10）に整列。
+  統合後の `CLINE_MODEL_TABLE` は **28 エントリ・キー重複なし**（basalt 4 キーも生存）を
+  `api/venv/bin/python` で確認し、`py_compile` と `import vllm` も通った。
+  `front/index.html` / `api/main.py` は競合なし（WSL 側は無変更）。
