@@ -7,7 +7,7 @@
 - GET  /api/vllm/cline    Cline 設定値 (稼働中モデル / ?profile= で対象指定)
 - GET  /api/vllm/log      モデルコンテナの docker logs (実行ログダイアログ用)
 - POST /api/vllm/switch   モデル切替 (バックグラウンド)
-- POST /api/vllm/stop     モデル停止 (バックグラウンド)
+- POST /api/vllm/stop     モデル停止 (バックグラウンド・併走グループ名は全モードまとめて停止)
 - POST /api/vllm/params   パラメータ編集 + コンテナ再作成 (バックグラウンド)
 - GET  /api/vllm/job      切替/再作成/停止ジョブの進捗
 - GET  /api/rag/status    RAG環境 (sociax-rag) の状態

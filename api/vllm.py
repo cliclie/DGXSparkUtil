@@ -2043,8 +2043,28 @@ def switch_model(profile: str) -> dict:
 
 
 def stop_model(profile: str) -> dict:
-    """稼働中モデルを停止する(バックグラウンド)。"""
+    """稼働中モデルを停止する(バックグラウンド)。
+
+    profile が併走グループ (PAIR_GROUPS) の名のときは全モードをまとめて停止する
+    (2026-12-11)。docker stop は複数コンテナを 1 回で受理するため 1 ジョブで済む。
+    """
     profiles = _load_profiles()
+
+    # 併走グループは compose のプロファイル表 (_load_profiles) に無い合成モードなので、
+    # 「不明なプロファイル」判定より前に分岐する (switch_model と同じ)
+    if profile in PAIR_GROUPS:
+        if _is_modelctl():
+            raise ValueError("併走グループの停止は compose バックエンド (docker) 専用です")
+        running: list[str] = []
+        for mode in PAIR_GROUPS[profile]:
+            if mode not in profiles:
+                raise ValueError(f"不明なプロファイル: {mode}")
+            if _container_state(profiles[mode]["container"]).get("running"):
+                running.append(profiles[mode]["container"])
+        if not running:
+            raise ValueError(f"{profile} は稼働していません")
+        return _start_job("stop", profile, ["docker", "stop", "--time", "30", *running])
+
     if _is_modelctl():
         if not profiles:
             raise ValueError(f"{config.MODEL_CTL} からモード一覧を読み込めません")

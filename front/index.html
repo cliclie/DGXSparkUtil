@@ -1586,6 +1586,14 @@ function markHdrManual() {
 function syncHdrModelSelection() {
   if (Date.now() < hdrManualUntil) return;
   const st = currentStatus;
+  // 併走中 (2026-12-11): 併走グループの全モードが稼働中なら代表モデルではなく
+  // グループ名 (clefvl) を選択する。さもないとリロード / 猶予経過後に
+  // 選択が clefflash へ戻ってしまう (運用者報告)
+  const grp = pairGroups(st).find((g) => isPairRunning(st, g));
+  if (grp) {
+    selectedProfile = grp;
+    return;
+  }
   if (st && st.active) {
     selectedProfile = st.active.profile;
   } else if (ragStatus && ragStatus.running) {
@@ -1679,7 +1687,9 @@ function updateSwitchButtons(st) {
   if (!btn) return;
   const busy = !!(st && st.switching);
   // 併走中 (2026-12-10): 「すでに稼働中」は代表 1 件ではなく稼働中の全モデルで判定する
-  const already = isActiveProfile(st, selectedProfile);
+  // 併走グループ (2026-12-11): clefvl 等の併走中も「すでに稼働中」として切替ボタンを
+  // 不可にする (停止はヘッダボタン / 各段の停止ボタンから)
+  const already = isActiveProfile(st, selectedProfile) || isPairRunning(st, selectedProfile);
   // modelctl (WSL): 重み未導入モードは切替対象にできない (compose 側は ready 未定義で常時 true)
   const sel = st && st.containers ? st.containers.find((c) => c.profile === selectedProfile) : null;
   const blocked = !!sel && sel.ready === false;
@@ -1756,14 +1766,26 @@ document.getElementById("panel-switch-go").onclick = runSwitch;
 // ないときだけ「併走起動」を出す。実行すると排他切替の switch_models.sh ではなく
 // pair_up.sh が「他を止めて 2 つを同時に載せる」を動く。
 // 2 件以上のグループを描画する UI が無いので、1 件のときだけ出す。
-function pairGroupName(st) {
+// 全モードがモデル一覧にいる併走グループ名 (pairGroupName とヘッダプルダウン hdrModelOptions で共有)
+function pairGroups(st) {
   const pairs = (st && st.pairs) || {};
-  const names = Object.keys(pairs);
-  if (names.length !== 1) return null;
-  const modes = pairs[names[0]] || [];
-  if (!modes.length) return null;
   const containers = (st && st.containers) || [];
-  return modes.every((m) => containers.some((c) => c.profile === m)) ? names[0] : null;
+  return Object.keys(pairs).filter((name) => {
+    const modes = pairs[name] || [];
+    return modes.length && modes.every((m) => containers.some((c) => c.profile === m));
+  });
+}
+
+function pairGroupName(st) {
+  const groups = pairGroups(st);
+  return groups.length === 1 ? groups[0] : null;
+}
+
+// 併走グループが全モード稼働中か (2026-12-11)。ヘッダのコンボボックス用:
+// 稼働中なら選択対象として扱い、ボタンは「停止」(全モードまとめて停止) にする
+function isPairRunning(st, group) {
+  const modes = (st && st.pairs && st.pairs[group]) || [];
+  return modes.length > 0 && modes.every((m) => isActiveProfile(st, m));
 }
 
 function updatePairButton(st) {
@@ -1823,6 +1845,12 @@ function hdrModelOptions() {
     else if (isActiveProfile(st, c.profile)) suffix = " (稼働中)";
     opts.push([c.profile, c.profile + suffix, notReady]);
   }
+  // 併走グループ (clefvl など): compose のプロファイルではなく containers に無い合成モードなので
+  // st.pairs から生成する。条件はパネルの「併走起動」と同じ (全モードが一覧にいる)。
+  // modelctl (WSL) は pairs が空なので出ない
+  for (const name of pairGroups(st)) {
+    opts.push([name, name + " (併走)", false]);
+  }
   // RAG 環境が無いプラットフォーム (WSL) は RAG を選択肢に出さない。
   // RAG は「未起動 = 停止中」で重み未導入ではないため灰色にしない
   if (PLAT.rag_enabled !== false) {
@@ -1869,6 +1897,13 @@ function renderHdrSwitchBtn() {
   } else if (isActiveProfile(st, selectedProfile)) {
     // 併走中 (2026-12-10): 代表 1 件ではなく稼働中の全モデルで判定する
     mode = "stop"; label = "停止"; dis = busy;
+  } else if (pairGroups(st).includes(selectedProfile)) {
+    // 併走グループ (clefvl など): containers にこのプロファイルは無いため cont が null になり、
+    // このままだとボタンが恒久 disabled になる。併走中は稼働中モデルと同じく
+    // 「停止」(全モードまとめて停止。2026-12-11 運用者要望)、非稼働なら「切替」
+    // (pair_up.sh 再実行。パネルの「併走起動」と同じ挙動・冪等)
+    if (isPairRunning(st, selectedProfile)) { mode = "stop"; label = "停止"; }
+    dis = busy;
   } else if (selectedProfile) {
     dis = busy || !cont || cont.ready === false;
   }
@@ -1891,6 +1926,9 @@ document.getElementById("hdr-switch-btn").onclick = () => {
   }
   // 併走中 (2026-12-10): 稼働中の全モデルで判定する（代表 1 件ではない）
   if (isActiveProfile(currentStatus, selectedProfile)) { openStop(selectedProfile); return; }
+  // 併走グループ (clefvl など): 併走中は停止モーダルを開く (全モードまとめて停止)、
+  // 非稼働なら下の runSwitch() が pair_up.sh を実行する
+  if (isPairRunning(currentStatus, selectedProfile)) { openStop(selectedProfile); return; }
   if (!selectedProfile) return;
   // 表示中のタブは維持したまま切替を実行する (進捗ログはモデルタブのパネルに出る)
   runSwitch();
@@ -1908,12 +1946,17 @@ let stopProfile = null;
 
 function openStop(profile) {
   const a = (activeList(currentStatus) || []).find((x) => x.profile === profile) || null;
-  if (!a) return;
+  // 併走グループ (clefvl など): activeList に無い合成モードなので、確認メッセージで
+  // 全モードを展開する (2026-12-11)。stop-go はグループ名をそのまま POST する
+  const pair = isPairRunning(currentStatus, profile);
+  if (!a && !pair) return;
   stopProfile = profile;
   const logEl = document.getElementById("stop-log");
   logEl.textContent = "";
   logEl.style.display = "none";
-  document.getElementById("stop-msg").textContent = `${a.profile} を停止しますか?`;
+  const modes = pair ? ((currentStatus.pairs[profile]) || []) : [];
+  document.getElementById("stop-msg").textContent =
+    pair ? `${profile} を停止しますか? (${modes.join(" + ")})` : `${a.profile} を停止しますか?`;
   document.getElementById("stop-cancel").style.display = "";
   document.getElementById("stop-go").disabled = false;
   setModalDismiss("modal-stop", true);

@@ -105,6 +105,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--whitebearatom1)
 - [実装メモ(2026-12-11)](#実装メモ2026-12-11)
 - [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--whitebearatom1)
+- [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--whitebearatom1)
 
 
 
@@ -7010,3 +7011,49 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
   起動ゲート NEED_GIB=85（重み device 常駐 68.8 GiB + KV k8v4 11.0 GiB + workspace）。稼働中
   MemAvailable は 12.8〜16.6 GB と薄いため **RAG embedding との同窓起動は不可**。
 - 再起動コマンド: `sudo systemctl restart dgx-spark-api`（vllm.py 変更時・今回実施済み）。
+
+## clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)
+
+ヘッダのモデル選択コンボボックス（`#hdr-model-select`）が compose プロファイルと RAG しか
+並べず、**併走グループ `clefvl`**（clefflash + qwen3vl の併走・2026-12-10 追加、正本は
+`~/llm/compose/pair_groups.txt`）が選べなかった。選択対応に引き続いて運用者から
+「clefvl を選択しているのに Ctrl+R すると clefflash に戻り停止ボタンになる。clefvl 選択時は
+『切替』ボタンが出る」旨の報告があったため、自動追随を併走グループ基準へ改め、
+停止ボタンで全モードの一括停止できるようにした。
+
+### 変更したファイル
+
+| ファイル | 変更 |
+|---|---|
+| `front/index.html` | ① `hdrModelOptions()` に併走グループ項目追加（`st.pairs` から生成・ラベル `clefvl (併走)`・モデル一覧の後 RAG の前。modelctl (WSL) は `pairs` が空なので出ない） ② `pairGroupName()` の「全モードが一覧にいる」フィルタをヘルパ `pairGroups(st)` へ切り出し（挙動不変）+ `isPairRunning(st, group)` 新設 ③ `syncHdrModelSelection()` が**併走中は代表ではなくグループ名を選択**（リロード / 10 秒猶予経過後に clefflash へ戻っていたのはこれ） ④ `renderHdrSwitchBtn()`: 併走グループ選択 + 併走中 → **「停止」**（停止スタイル）、非稼働 → 「切替」（`pair_up.sh` 再実行・冪等）。従来は containers にプロファイルが無いため `cont=null` でボタンが恒久 disabled だった ⑤ ヘッダボタン onclick: 併走中は停止モーダルへ ⑥ `openStop()`: グループは `activeList` に無いので確認メッセージを `clefvl を停止しますか? (clefflash + qwen3vl)` と展開 ⑦ `updateSwitchButtons()`: 併走中は clefvl も「すでに稼働中」としてパネルの「切り替え実行」を不可 |
+| `api/vllm.py` | `stop_model()` に併走グループ分岐追加: `profile in PAIR_GROUPS` のときメンバーのうち**稼働中のコンテナだけ**を集めて `docker stop --time 30 <c1> <c2>`（docker stop は複数コンテナを 1 回で受理するため **1 ジョブ**）。判定は「不明なプロファイル」より前（`switch_model` と同じ形）・modelctl (WSL) は `ValueError`。停止モーダルの自動閉じは `kind === "stop"` 基準なのでグループジョブでも動作する |
+| `api/main.py` | API 一覧コメント更新のみ（stop も併走グループ名受理） |
+
+### 挙動（変更後）
+
+- **併走中**: コンボは自動追随で `clefvl (併走)` を選択したまま（Ctrl+R 後も維持）。
+  ヘッダボタンは「停止」→ 確認 → `POST /api/vllm/stop {"profile":"clefvl"}` → 両コンテナを
+  1 ジョブで停止。片方だけの停止は各段の「停止」ボタン（従来どおり）
+- **併走非稼働**: clefvl 選択でボタン「切替」→ `POST /api/vllm/switch {"profile":"clefvl"}` →
+  `pair_up.sh`（パネルの「併走起動」と同経路）。パネルの「切り替え実行」も同経路で可
+
+### 検証（2026-12-11・実機 atom1 / 実機は併走中）
+
+- **モック注入テスト**（POST は fetch モックで傍受し実モデルに副作用なし）: 併走中は
+  `clefvl` 自動選択 / ボタン「停止」有効 / 「切り替え実行」不可 / モーダル文言と
+  `POST stop {"profile":"clefvl"}` が正しい。非稼働では「切替」/ `openStop` 無反応 /
+  `POST switch {"profile":"clefvl"}`
+- **実ページ headless Chrome dump-dom**: `hdr-switch-btn` =「停止」（stop クラス・有効）、
+  パネルボタン disabled、コンボに `clefvl (併走)` あり、JS コンソールエラー 0 件
+- `py_compile`（api/vllm.py / api/main.py）成功。`sudo systemctl restart dgx-spark-api`
+  後に運用者が停止動作を確認（「治りました」・2026-12-11）
+- 検証手法メモ: headless Chrome の `--virtual-time-budget` 下で注入スクリプトが
+  タイマーを常時予約すると（リトライループ等）仮想時間が進み続け、`fetchJson` の
+  内部タイムアウトが実 fetch より先に発火してポーリングが失敗し続ける
+  （`currentStatus` が null のまま）。タイマーを伴わない同期的なモック注入で回避した
+
+### 補足
+
+- 併走グループの正本は `~/llm/compose/pair_groups.txt` のままで、API 側は import 時 1 回
+  読むため**編集の反映は API 再起動必須**（この変更でも読み込み方は不変）
+- 起動手順（llm 側）は不変: `clefvl`（= `~/llm/compose/clefvl.sh` → `pair_up.sh clefvl`）
