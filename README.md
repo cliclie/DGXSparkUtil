@@ -7151,7 +7151,7 @@ source ~/llm/script/model-ctl.sh && basaltQ4
 ```
 
 `LLMBENCHMARK.json` は差し替え前後の 2 行を並置した（`jesdga/Qwen4-35B-A3B-Basalt`＝旧・
-`satost112/Qwen4-35B-A3B-ja-clean`＝現行）。`model-ctl.sh` の `_mc_bench_hf_of` は
-`basaltq4 → satost112/Qwen4-35B-A3B-ja-clean` に更新済みで、`llm` 一覧の「モデル」列が
+`cresome/Qwen4-35B-A3B-ja-clean`＝現行）。`model-ctl.sh` の `_mc_bench_hf_of` は
+`basaltq4 → cresome/Qwen4-35B-A3B-ja-clean` に更新済みで、`llm` 一覧の「モデル」列が
 現行 pack を指す。
 
