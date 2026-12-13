@@ -7057,3 +7057,25 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
 - 併走グループの正本は `~/llm/compose/pair_groups.txt` のままで、API 側は import 時 1 回
   読むため**編集の反映は API 再起動必須**（この変更でも読み込み方は不変）
 - 起動手順（llm 側）は不変: `clefvl`（= `~/llm/compose/clefvl.sh` → `pair_up.sh clefvl`）
+
+## ExLlamaV3 v1.7.4 / TabbyAPI 9c601088 対更新採用の反映 (2026-12-14 / 本機 = WhitebearATOM1)
+
+`~/llm` 側で ExLlamaV3 **v1.7.4** と TabbyAPI **`9c601088`** を対更新としてビルドし、同日 A/B のうえ**採用**した。
+
+- **採用サマリ**（正本記録: `~/llm/docs/update-ab-20261214-exllamav3-174.md`・コミット llm `e7e0ab7`）:
+  - **8016（Qwen3.8-Flash-Next 4p05）**: `latest` を **1.7.4-brotli** へ切替 — warm decode **+7.4%**
+    （49.92→53.61 平均）・cold **+17〜24%**・50K prefill **+1.2〜6.6%**・MTP 受入 −0.65 pt 同等
+    （**1.7.2 期的な系統的 −6.2 pt は解消**）・ja20 19/20 両腕・toolcall PASS・needle 366K PASS
+  - **8037（Qwen4-35B-A3B 5p13）**: 明示タグ 1.7.2-brotli → **1.7.4-brotli** — warm decode **拮抗**
+    （84.02 vs 83.84）・prefill 10.8K **+3.6%**・50K **+5.4%**・受入同等・ja20 候補 17/20×2 巡 vs
+    基線 18/20（j09 判定基準事象・j05 両エンジン感受性・**j13 反転再現 → 監視項目**）
+  - `EXL3_NGRAM_CACHE_MB=256` 有効化腕（#660・v1.7.3 初収録）は便益なし（GB10 は page cache 暖候）→ 既定 0 維持
+  - ユーザー指示: **性能低下でのロールバックは行わない**（運用不具合時のみ現環境へロールバックを検討）
+- **DGXSparkUtil 側の変更**: `api/vllm.py` の `CLINE_MODEL_TABLE` Qwen4 注記に「2026-12-14 に v1.7.4
+  へ更新」を追記（**推奨値は不変**・コメントのみ・py_compile 成功）。サーブ判定はコンテナ名・ポート・
+  compose 定義基準でイメージタグに依存しないため**無影響**（12-11 と同じ論拠）。コメントのみのため
+  **API 再起動は不要**。ダッシュボードのエンジン表記は `~/llm/LLMBENCHMARK.json` の「推論エンジン」列
+  （更新済み: `TabbyAPI 9c601088 + ExLlamaV3 1.7.4`）を参照するため整合済み。
+- **ロールバック**（`~/llm` 側・旧イメージ/タグは残置）: 8016 は
+  `docker tag local/tabbyapi-arm64:1.6.9-brotli local/tabbyapi-arm64:latest`、8037 は compose の 2 行を
+  `1.7.2-brotli` へ戻す。詳細は `~/llm/docs/update-ab-20261214-exllamav3-174.md` §5.2。
