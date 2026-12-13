@@ -2652,11 +2652,20 @@ CLINE_MODEL_TABLE = {
     },
     # --- basalt 0.7.2（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
     #     2026-12-08 に basaltQ4ML を追加 / 2026-12-10 に 0.7.2 へ更新し 4 モードの
-    #     max-running を config に明示＝fn 1・27B/q4/q4ml 2。監視側のコード変更なし）---
+    #     max-running を config に明示＝fn 1・27B/q4/q4ml 2。監視側のコード変更なし /
+    #     2026-12-14 に basaltQ4 の pack を自建の ja-clean 版へ差し替え。これも監視側は無修正）---
     # 4 モードは独立プロセス（basaltfn 8093 / basalt27b 8094 / **basaltq4・basaltq4ml は 8096 を共有**）。
-    # basaltq4ml は basaltq4 と同じ NVFP4 pack に Multilingual-Fix LoRA（lm_head のみ・r=37）を
-    # head_i8 へ焼き込んだもの。量子化フォーマットと形状が同一なので context / temperature は
-    # basaltq4 と同じ（検証記録: ~/llm/basalt-kit/bench/2026-12-08-qwen4-mlfix/REPORT.md）。
+    # 2026-12-14 以降の basaltq4 は `satost112/Qwen4-35B-A3B-ja-clean`（BF16）を本機の
+    # ~/model-builder レシピ（basalt v0.7.2 convert.py 4 ステップ）で NVFP4 化した自建 pack
+    #   （Qwen4-35B-A3B-ja-clean-NVFP4.basalt / 34,384,266,163 B / SHA-256 97a4dc76…1d1a25ca）。
+    #   served id は alias 由来で `qwen4-35b-a3b-ja-clean-nvfp4` に変わったが、この table は
+    #   **モード名を key にして id は /v1/models から動的取得**なので変更不要
+    #   （basalt は要求の model 値を検証しないことも実測。A/B 実測:
+    #   ~/llm/basalt-kit/bench/2026-12-14-q4-ja-clean/REPORT.md）。
+    # basaltq4ml は **差し替え前の旧 basaltQ4 pack**（退避先 …NVFP4.basalt.old-09bc931b）と
+    #   同一起点に Multilingual-Fix LoRA（lm_head のみ・r=37）を head_i8 へ焼き込んだもの。
+    #   量子化フォーマットと形状が同一なので context / temperature は basaltq4 と同じ
+    #   （検証記録: ~/llm/basalt-kit/bench/2026-12-08-qwen4-mlfix/REPORT.md）。
     # 画像は全モード対応（/health の images: true、/v1/models の input_modalities に
     # image、起動ログ vision=gpu0 を実測）。動画は FFmpeg ライブラリ欠如で off。
     # temperature 1.0 / top_p 0.95 / top_k 20 は pack の既定（起動ログで実測）。

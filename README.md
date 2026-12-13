@@ -103,6 +103,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [2026-12-07 更新の WSL 反映: basaltQ4（Qwen4-35B-A3B / port 8096・ctx 1M）追加と basalt メトリクスの順序修正](#2026-12-07-更新の-wsl-反映-basaltq4qwen4-35b-a3b--port-8096ctx-1m追加と-basalt-メトリクスの順序修正本機--whitebear2026-wsl)
 - [2026-12-08 更新の WSL 反映: basaltQ4ML（Qwen4 Multilingual-Fix 焼き込み pack・port 8096 を共有）追加](#2026-12-08-更新の-wsl-反映-basaltq4mlqwen4-multilingual-fix-焼き込み-pack・port-8096-を共有追加本機--whitebear2026-wsl)
 - [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--whitebearatom1)
+- [2026-12-14 更新の WSL 反映: basaltQ4 の重みを自建 `Qwen4-35B-A3B-ja-clean` NVFP4 pack へ差し替え](#2026-12-14-更新の-wsl-反映-basaltq4-の重みを自建-qwen4-35b-a3b-ja-clean-nvfp4-pack-へ差し替え本機--whitebear2026-wsl)
 - [実装メモ(2026-12-11)](#実装メモ2026-12-11)
 - [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--whitebearatom1)
 - [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--whitebearatom1)
@@ -7079,3 +7080,78 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
 - **ロールバック**（`~/llm` 側・旧イメージ/タグは残置）: 8016 は
   `docker tag local/tabbyapi-arm64:1.6.9-brotli local/tabbyapi-arm64:latest`、8037 は compose の 2 行を
   `1.7.2-brotli` へ戻す。詳細は `~/llm/docs/update-ab-20261214-exllamav3-174.md` §5.2。
+## 2026-12-14 更新の WSL 反映: basaltQ4 の重みを自建 `Qwen4-35B-A3B-ja-clean` NVFP4 pack へ差し替え（本機 = Whitebear2026-WSL）
+
+`~/llm` の **`basaltQ4`（port 8096・ctx 1,048,576・`--ple-io ram`・`max-running: 2`）** の pack を、
+HF 配布の `jesdga/Qwen4-35B-A3B-Basalt`（updated-MTP 版 `09bc931b…4e3d07c0`）から、
+**本機で BF16 から変換した自建 pack** に差し替えた。動機は日本語品質で、
+`satost112/Qwen4-35B-A3B-ja-clean`（`Qwen/Qwen4-35B-A3B` の `lm_head` と第34〜39層の注意射影のみを
+調整した日本語特化派生・Apache-2.0）を NVFP4 化してもとの 4 モード構成に組み込む。
+全容は `~/llm/basalt-kit/bench/2026-12-14-q4-ja-clean/REPORT.md` と
+`~/model-builder/README.md`（変換レシピの正本）。
+
+### 差し替え／退避した重み
+
+| | pack | サイズ | SHA-256 |
+|---|---|---:|---|
+| 現行 | `basalt-data/models/Qwen4-35B-A3B-ja-clean-NVFP4.basalt` | 34,384,266,163 B | `97a4dc76…1d1a25ca` |
+| 退避 | `basalt-data/models/Qwen4-35B-A3B-NVFP4.basalt.old-09bc931b` | 34,384,266,513 B | `09bc931b…4e3d07c0` |
+
+- 旧 pack は削除せず退避（前例 `…NVFP4.basalt.old-82d6bdee` に倣う）。`SHA256SUMS` に両方登録。
+- `basalt-kit/setup.sh` の `SPECS` から `jesdga/Qwen4-35B-A3B-Basalt` を除去
+  （HF に無い pack を再 DL しようとして失敗するのを防ぐ）。`--weights` は 3 pack になった。
+- `model-ctl.sh` は `_mc_basalt_pack()` が **config の `models[0].model` を読む**ため、
+  起動・稼働判定・重みチェックは**無修正**で新 pack に追従する。更新したのは
+  ヘッダ説明・`_mc_mode_download_cmd`（basaltq4 を自建レシピ経由に分離）・
+  `_mc_mode_reinstall`・`_mc_mode_label`・`_mc_bench_hf_of` の 5 箇所。
+
+### DGXSparkUtil 側の変更はコメント 1 箇所のみ
+
+- `api/vllm.py`: `CLINE_MODEL_TABLE` 直前の basalt 節コメントを更新
+  （`basaltq4`＝自建 ja-clean pack／`basaltq4ml`＝**差し替え前**の旧 basaltQ4 pack 起点）。
+  **コード・テーブル値は不変**（`images=True` / `context_max=1048576` / `temperature=1.0` ／
+  `max_output` 8192・32768 のまま。量子化形式と形状が同一で context 挙動が変わらないため）。
+- `api/wsl_modelctl_bridge.sh` はモード → engine 対応表だけで pack 非依存 → **無変更**。
+- served model id は alias 由来で `qwen4-35b-a3b-ja-clean-nvfp4` に変わったが、
+  監視側は id を `/v1/models` から**動的取得**しているため影響なし。
+  加えて **basalt はリクエストの `model` 値を検証しない**（旧 id・新 id・存在しない id すべて 200 を実測）
+  ので、id を焼き込んでいる外部クライアントもそのまま動く。API（:8090）の再起動も不要。
+
+### 実測（監視側の無修正確認・`http://127.0.0.1:8090`）
+
+`source ~/llm/script/model-ctl.sh && basaltQ4` で起動して確認した。
+
+| 項目 | 値 |
+|---|---|
+| `GET /api/vllm/status` → `active` | `profile basaltq4`・port **8096**・`model_name` **`qwen4-35b-a3b-ja-clean-nvfp4`**・health true・`uptime_str 00:01:08` |
+| 同上 `containers` | `basaltq4` の `engine` は `basalt`・`ready=true`・`running=true`（他 7 モードは非起動） |
+| メトリクス（生成 1 本後） | `generation_tokens_per_s 382.8`・`ttft_s 0.2`・`e2e_latency_s 0.2`・**`spec_accept_rate_pct 57.1`**（DFlash 2 が監視側にも出る） |
+| `GET /api/vllm/cline?profile=basaltq4` | `http://192.168.0.34:8096/v1/`・`model_id qwen4-35b-a3b-ja-clean-nvfp4`・`supports_images true`・`context_recommended/max` **1048576**・`max_output_recommended/max` 8192 / 32768・`temperature 1.0`・effort 6 段階（None〜Max）・`decision_only false` |
+| `GET :8096/health` | `max_context 1048576`・`model qwen4-35b-a3b-ja-clean-nvfp4`・`images true`・`loaded true` |
+| 旧 id 互換 | `model: qwen4-35b-a3b-basalt-nvfp4` で POST → **200**（応答の `model` は新 id） |
+| 速度 A/B（`bench_basalt.py` rounds=5×3・サーバー側中央値・同一セッション） | **decode 765.8 → 808.1（+5.5 %）／prefill 23,306.6 → 28,288.2（+21.4 %）／TTFT 0.150 → 0.130（−13.3 %）**、VRAM 23.58 → 23.48 GiB、`expert_slots 10,240` 全 resident は同一 |
+| 品質（本機 6 ケース・temp 0.6） | 回答本文の簡体字 **0 件**・英小文字癒着 **0 件**（比較した mlfix-v3.2 は 1 件／1 件）→ 総合判定 **合格** |
+| 停止後 | `PORT=8096 stop.sh` → port free・VRAM 2,660 MiB（デスクトップ分のみ）・残留プロセスなし |
+
+### ロールバック手順（1 分）
+
+```sh
+# 1) config を旧 pack に戻す（alias も qwen4-35b-a3b-basalt-nvfp4 に戻すと id も従来どおり）
+python3 - <<'PY'
+import json, pathlib
+p = pathlib.Path("/home/cliclie/llm/basalt-kit/configs/basalt-q4-nvfp4.json")
+c = json.loads(p.read_text(encoding="utf-8"))
+c["models"][0]["model"] = "/home/cliclie/llm/basalt-data/models/Qwen4-35B-A3B-NVFP4.basalt.old-09bc931b"
+c["models"][0]["alias"] = "qwen4-35b-a3b-basalt-nvfp4"
+p.write_text(json.dumps(c, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PY
+# 2) 起動中のものがあれば止げて再起動
+PORT=8096 ~/llm/basalt-kit/stop.sh
+source ~/llm/script/model-ctl.sh && basaltQ4
+```
+
+`LLMBENCHMARK.json` は差し替え前後の 2 行を並置した（`jesdga/Qwen4-35B-A3B-Basalt`＝旧・
+`satost112/Qwen4-35B-A3B-ja-clean`＝現行）。`model-ctl.sh` の `_mc_bench_hf_of` は
+`basaltq4 → satost112/Qwen4-35B-A3B-ja-clean` に更新済みで、`llm` 一覧の「モデル」列が
+現行 pack を指す。
+
