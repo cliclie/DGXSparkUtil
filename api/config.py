@@ -4,11 +4,14 @@ DGX Spark (GB10 / NVIDIA) と WhitebearATOM2 (R9700 / AMD) の両環境で
 同じコードが動くように、ハード・パス依存の値をここに集める。
 
 検出順:
-1. 環境変数 DGXUTIL_PLATFORM ("dgx-spark" | "atom2" | "wsl") による明示上書き
+1. 環境変数 DGXUTIL_PLATFORM ("dgx-spark" | "atom2" | "wsl" | "verdandi") で明示上書き
 2. WSL2 (/proc/version に microsoft が含まれる) なら wsl
-3. nvidia-smi が PATH にあれば dgx-spark
-4. amdgpu sysfs (/sys/class/drm/card*/device/gpu_busy_percent) があれば atom2
-5. どれも無ければ dgx-spark 扱い(nvidia 経路が失敗しても他メトリクスは動く)
+3. hostname / machine-id が一致すれば verdandi (実機・RTX 5090)
+   ※ nvidia-smi 判定より**前**に置く。RTX 5090 を Whitebear2026(WSL) から
+     本機へ物理移設したため、nvidia-smi が存在する環境が 2 つになった。
+4. nvidia-smi が PATH にあれば dgx-spark
+5. amdgpu sysfs (/sys/class/drm/card*/device/gpu_busy_percent) があれば atom2
+6. どれも無ければ dgx-spark 扱い(nvidia 経路が失敗しても他メトリクスは動く)
 
 dgx-spark / atom2 は従来どおり (2 の WSL 判定は非 WSL では常に偽)。
 パスは追加で環境変数 DGXUTIL_COMPOSE_DIR / DGXUTIL_RAG_DIR による上書きが可能。
@@ -46,12 +49,40 @@ def _is_wsl() -> bool:
     return "microsoft" in v or "wsl" in v
 
 
+# ---------------------------------------------------------------- verdandi (実機)
+# RTX 5090 を Whitebear2026 (WSL) から本機へ物理移設したため、nvidia-smi が存在する
+# 環境が 2 つになった。dgx-spark に落ちると以下が全て誤る (2026-12-16 実測):
+#   - label が "DGX Spark" になる
+#   - memory_mode=unified → /api/metrics の vram_total_mib / vram_used_mib が null
+#   - backend=compose → docker を見てモデル一覧が空 (本機は model-ctl.sh 運用)
+#   - rag_enabled=true → 本機に RAG 環境が無いのにセクションが出る
+#   - フロントの diskMax が 5000 MB/s (本機 NVMe WD_BLACK SN850X は 7 GB/s 級)
+# hostname と machine-id の両方を見る (片方だけだと再インストールや
+# リネームで判定が外れる)。
+VERDANDI_HOSTNAMES = ("verdandi",)
+VERDANDI_MACHINE_IDS = ("c2d86def0eeb42c689231affcbe70fb0",)
+
+
+def _is_verdandi() -> bool:
+    if socket.gethostname().split(".")[0] in VERDANDI_HOSTNAMES:
+        return True
+    for p in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        try:
+            if Path(p).read_text().strip() in VERDANDI_MACHINE_IDS:
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _detect_platform() -> str:
     forced = os.environ.get("DGXUTIL_PLATFORM", "").strip().lower()
-    if forced in ("dgx-spark", "atom2", "wsl"):
+    if forced in ("dgx-spark", "atom2", "wsl", "verdandi"):
         return forced
     if _is_wsl():
         return "wsl"
+    if _is_verdandi():
+        return "verdandi"
     if _has_nvidia():
         return "dgx-spark"
     if _has_amdgpu():
@@ -117,6 +148,36 @@ PLATFORMS: dict[str, dict] = {
         # (dgx-spark / atom2 ではこのキー未設定 → 空 = LHM 経路は一切使わない)
         "lhm_url": "http://127.0.0.1:8085/data.json",
     },
+    # --- verdandi (実機 / Ryzen 9 9950X + RTX 5090 / 2026-12-16 構築) -----------
+    # 追加専用。dgx-spark / atom2 / wsl の値・キーは変更していない
+    # (未設定キーは _cfg() の既定値に落ちるため既存 3 環境の解決値は従来と同一)。
+    # WSL 環境を引き継いだ裸金属だが、以下が異なる:
+    #   memory_mode=discrete : RAM 127GiB と VRAM 32GiB は別物 → 「RAM」「VRAM」2 ゲージ
+    #   backend=modelctl     : docker 未導入。model-ctl.sh の 8 モードを VRAM 排他運用
+    #   rag_enabled=False    : 本機に RAG 環境なし (sociax-rag は atom 系)
+    #   params_editable=False: 設定形式が複数 (json / .env / yml) → 表示のみ
+    #   lhm_url 未設定       : 裸金属なので Windows ホストのセンサー不要
+    "verdandi": {
+        "label": "Verdandi",
+        # compose 系 API との互換のためキーは持たせる (実体は存在せず、
+        # backend=modelctl 経路では参照しない)
+        "compose_dir": "/home/cliclie/llm/compose",
+        "rag_dir": "/home/cliclie/RAG/compose",
+        "gpu_backend": "nvidia",
+        "memory_mode": "discrete",
+        "net_max_mbps": 10000,   # AQC113 10GbE (実リンク速度は tuneGauge が実測で上書き)
+        "exclusive_llm_rag": False,
+        "backend": "modelctl",
+        "model_ctl": "/home/cliclie/llm/script/model-ctl.sh",
+        "rag_enabled": False,
+        "params_editable": False,
+        # RTX 5090 の GPU サーマルスレッドホルド 95°C (wsl と同じカード)。
+        "gpu_temp_crit_c": 95.0,
+        # DISK(B/s) ゲージの上限。本機の NVMe は WD_BLACK SN850X 4TB で
+        # 公称順次読込 7.0 GB/s。dgx-spark 既定の 5.0 GB/s だと
+        # モデルロードや転送時にゲージが張り切る (2026-12-16 実測)。
+        "disk_max_mbps": 7000,
+    },
 }
 
 
@@ -139,6 +200,11 @@ RAG_DIR = _path_from_env("DGXUTIL_RAG_DIR", "rag_dir")
 GPU_BACKEND: str = _cfg("gpu_backend", "nvidia")
 MEMORY_MODE: str = _cfg("memory_mode", "unified")
 NET_MAX_MBPS: int = _cfg("net_max_mbps", 10000)
+# DISK(B/s) ゲージの上限 (MB/s)。既定 None = フロントの従来ロジック
+# (platform=="wsl" なら 7000、それ以外 5000) に従う。
+# 既定を None にしたのは、dgx-spark / atom2 の表示を実測変更なしに保つため
+# (このファイルの「追加専用・既存環境の解決値は同一」方針)。
+DISK_MAX_MBPS: int | None = _cfg("disk_max_mbps", None)
 EXCLUSIVE_LLM_RAG: bool = bool(_cfg("exclusive_llm_rag", False))
 LABEL: str = _cfg("label", "DGX Spark")
 
@@ -216,6 +282,7 @@ def info() -> dict:
         "gpu_backend": GPU_BACKEND,
         "memory_mode": MEMORY_MODE,
         "net_max_mbps": NET_MAX_MBPS,
+        "disk_max_mbps": DISK_MAX_MBPS,
         "exclusive_llm_rag": EXCLUSIVE_LLM_RAG,
         "compose_dir": str(COMPOSE_DIR),
         "rag_dir": str(RAG_DIR),

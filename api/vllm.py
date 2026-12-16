@@ -2691,7 +2691,14 @@ CLINE_MODEL_TABLE = {
         "context_max": 1048576,
         "max_output_recommended": 8192,
         "max_output_max": 32768,
-        "temperature": 1.0,
+        # ★ 2026-12-16 実測で修正（verdandi）。basalt-kit/configs/basalt-q4-nvfp4.json が
+        #   "temperature": 0.2 / "top-p": 0.9 / "top-k": 20 を**明示**している
+        #   (llm 側 ffe0a69「sampling 既定を temperature 0.2 / top_p 0.9 / top_k 20 に」)。
+        #   上記 2671 行の「pack の既定 1.0」は fn / 27b / q4ml の話で、q4 だけ
+        #   config 側で上書きされている（grep -H temperature *.json で実測確認）。
+        #   ※ この表は静的（wsl_modelctl_bridge.sh の params は temperature を返さない）
+        #     なので、config を変えたらここも直す必要がある。
+        "temperature": 0.2,
     },
     "basaltq4ml": {
         "images": True,

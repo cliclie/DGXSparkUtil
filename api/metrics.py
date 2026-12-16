@@ -285,12 +285,51 @@ def _lhm_cpu_temp_c() -> float | None:
     return temp
 
 
+def _read_cpu_hwmon_c() -> float | None:
+    """thermal_zone を持たない環境向けに、hwmon (k10temp / coretemp) から CPU 温度を読む。
+
+    2026-12-16 verdandi 実測: 本機 (ASUS TUF / Ryzen 9 9950X) は
+    /sys/class/thermal に thermal_zone を **1 つも持たない** (acpitz も
+    x86_pkg_temp も不在)。そのため従来の _read_cpu_temp_c() は常に None を返し、
+    フロントの「CPU 温度」ゲージが非表示になっていた。
+    AMD は k10temp が hwmon 側に `Tctl`(実効制御温度) / `Tdie` を、
+    Intel は coretemp が `Package id 0` を出すのが標準。
+    ※ k10temp は temp1_max (上限) を公開しない (実測でノード無し)。よって
+      フロント側のゲージ上限 100°C はそのまま使う。
+    ※ マザー側センサー (asus / asusec の "CPU" 36℃) は Tctl と定義が異なり
+      遅れるので使わない。
+    """
+    for want_name, want_labels in (
+        ("k10temp", ("Tctl", "Tdie")),
+        ("coretemp", ("Package id 0", "Physical id 0")),
+    ):
+        for h in sorted(Path("/sys/class/hwmon").glob("hwmon*")):
+            try:
+                if (h / "name").read_text().strip() != want_name:
+                    continue
+            except OSError:
+                continue
+            # temp1_label=Tctl / temp3_label=Tdie の順でソートされるため、
+            # 先に見つかったものが Tctl 側になる。
+            for lf in sorted(h.glob("temp*_label")):
+                try:
+                    if lf.read_text().strip() not in want_labels:
+                        continue
+                    inp = lf.with_name(lf.name.replace("_label", "_input"))
+                    return int(inp.read_text()) / 1000.0
+                except (OSError, ValueError):
+                    continue
+    return None
+
+
 def _read_cpu_temp_c() -> float | None:
-    """CPU温度(℃)。acpitz ゾーン全体の最高値、無ければ x86_pkg_temp にフォールバック。
+    """CPU温度(℃)。acpitz ゾーン全体の最高値、無ければ x86_pkg_temp、
+    それも無ければ hwmon (k10temp / coretemp) にフォールバック。
 
     WSL は /sys/class/thermal が空 (ホストの Windows がセンサーを持つ) ため、
     config.LHM_URL が設定されているときだけ LibreHardwareMonitor 経路を先に試す。
     dgx-spark / atom2 は LHM_URL が空なので従来どおり sysfs のみを読む。
+    verdandi のような AMD 裸金属は thermal_zone を持たないため hwmon 経路で取る。
     """
     if config.LHM_URL:
         temp = _lhm_cpu_temp_c()
@@ -307,7 +346,7 @@ def _read_cpu_temp_c() -> float | None:
                 continue
         if temps:
             return max(temps)
-    return None
+    return _read_cpu_hwmon_c()
 
 
 def _read_gpu_nvidia() -> dict:

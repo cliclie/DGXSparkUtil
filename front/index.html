@@ -867,7 +867,11 @@ function gaugeDefs() {
   const netMax = PLAT.net_max_mbps || 10000;
   // ストレージ I/O の 100% 基準: WSL2 (NVMe 直通) は実測で 7 GB/s 弱出るため 7 GB/s、
   // それ以外 (DGX Spark / atom2) は従来どおり 5 GB/s
-  const diskMax = PLAT.platform === "wsl" ? 7000 : 5000;
+  // DISK(B/s) ゲージ上限。プラットフォーム既定 (config.py の disk_max_mbps) が
+  // あればそれを最優先する。無い環境 (dgx-spark / atom2) は従来どおり
+  // wsl=7000 / それ以外=5000 にフォールバックするので既存 2 環境の表示は不変。
+  // verdandi は WD_BLACK SN850X 4TB (公称順次読込 7.0 GB/s) → 7000 を API 経由で受ける。
+  const diskMax = PLAT.disk_max_mbps || (PLAT.platform === "wsl" ? 7000 : 5000);
   const defs = [
     { id: "g-cpu-load", title: "CPU 負荷", max: 100, unit: "%", color: "#58a6ff",
       dotBg: "rgba(88,166,255,.10)", // ■=2段目グラフの凡例ボックスと同一スタイル(塗り+枠)

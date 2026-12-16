@@ -107,6 +107,8 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [実装メモ(2026-12-11)](#実装メモ2026-12-11)
 - [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--whitebearatom1)
 - [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--whitebearatom1)
+- [verdandi 実機プラットフォーム追加 (2026-12-16 / 本機 = Verdandi)](#verdandi-実機プラットフォーム追加-2026-12-16--本機--verdandi)
+
 
 
 
@@ -7154,4 +7156,75 @@ source ~/llm/script/model-ctl.sh && basaltQ4
 `cresome/Qwen4-35B-A3B-ja-clean`＝現行）。`model-ctl.sh` の `_mc_bench_hf_of` は
 `basaltq4 → cresome/Qwen4-35B-A3B-ja-clean` に更新済みで、`llm` 一覧の「モデル」列が
 現行 pack を指す。
+
+## verdandi 実機プラットフォーム追加 (2026-12-16 / 本機 = Verdandi)
+
+RTX 5090 を Whitebear2026 (WSL2) から新調した裸金属機 **verdandi** (Ryzen 9 9950X /
+RAM 127 GiB / Ubuntu 26.04.1 / AQC113 10GbE / `192.168.0.104`) へ物理移設し、`~/llm`
+一式を移植した。本機は `nvidia-smi` を持つため、従来ロジックでは `dgx-spark` (GB10) に
+誤判定されていた。
+
+### 症状 (2026-12-16 実測)
+
+| 項目 | dgx-spark に落ちていた値 | 在るべき値 |
+|---|---|---|
+| label | `DGX Spark` | `Verdandi` |
+| memory_mode | `unified` → `/api/metrics` の `vram_total_gib` が **null** | `discrete` → 31.84 GiB |
+| backend | `compose` (docker 未導入でモデル一覧が空) | `modelctl` (8 プロファイルを認識) |
+| rag_enabled | true (本機に RAG 環境なし) | false |
+| diskMax | 5000 MB/s | 7000 MB/s (WD_BLACK SN850X 4TB) |
+| CPU 温度 | **非表示** (`cpu_temp_c: null`) | 50℃ 台を表示 |
+
+### 変更点
+
+1. **`api/config.py`**: `PLATFORMS["verdandi"]` を追加し、`_is_verdandi()` を
+   **`_has_nvidia()` より前**に置く（順序を逆にすると GB10 判定に食われる）。
+   判定は hostname と machine-id (`c2d86def0eeb42c689231affcbe70fb0`) の両方を見る。
+   `dgx-spark / atom2 / wsl` の値・キーは未変更（新キー `disk_max_mbps` の既定は None）。
+2. **`api/metrics.py`**: `_read_cpu_hwmon_c()` を追加。本機 (ASUS TUF / Ryzen 9950X) は
+   `/sys/class/thermal` に **thermal_zone を 1 つも持たない**（acpitz / x86_pkg_temp とも
+   不在）ため、従来実装は常に None を返していた。AMD は `k10temp` が hwmon 側に
+   `Tctl` / `Tdie`、Intel は `coretemp` が `Package id 0` を出す。**thermal_zone が
+   見つからなかったときの最終フォールバック**なので、thermal_zone を持つ既存環境は不変。
+   ※ k10temp は `temp1_max`（上限）を公開しないのでフロントのゲージ上限 100°C はそのまま。
+   ※ マザー側センサー（`asus` / `asusec` の "CPU" = 36℃）は Tctl と定義が異なり遅れるため不使用。
+3. **`front/index.html`**: `diskMax` を `PLAT.disk_max_mbps || (platform==="wsl" ? 7000 : 5000)`
+   に変更。API 提供値を優先し、無い環境は従来どおり。
+4. **`api/vllm.py`**: `CLINE_MODEL_TABLE["basaltq4"].temperature` を `1.0 → 0.2`。
+   `basalt-kit/configs/basalt-q4-nvfp4.json` が `temperature 0.2 / top-p 0.9 / top-k 20` を
+   明示している（`llm` 側 `ffe0a69`）のに表が追随していなかった。fn / 27b / q4ml は
+   config 未指定なので 1.0 のまま正しい。
+   ※ この表は静的（bridge の `params` は temperature を返さない）なので、config を
+     変えたらここも直す必要がある。
+5. **`install_service.env`**（git 管理外・本機固有）: `DGXUTIL_THERMAL=0` を明記。
+   `install_service.sh` は `/proc/version` が microsoft でない限り既定 1 なので、放置すると
+   GB10 向けの `nvidia-smi -lgc 1665` が RTX 5090（HW 上限 3135 MHz）に適用される。
+
+### Cline 設定値（backend=modelctl、実測）
+
+`wsl_modelctl_bridge.sh` は WSL 固有処理を持たない（`model-ctl.sh` を source し
+`ip -4 addr show` で LAN IP を取るだけ）ため、`model_ctl` が本機の
+`~/llm/script/model-ctl.sh` を指すだけでそのまま動作した。
+
+```bash
+$ curl -s 'http://127.0.0.1:8090/api/vllm/cline?profile=basaltq4' | jq -c
+{"api_provider":"OpenAI Compatible","base_url":"http://192.168.0.104:8096/v1/",
+ "api_key":"認証なし(任意の値でOK)","model_id":"qwen4-35b-a3b-ja-clean-nvfp4",
+ "supports_images":true,"context_max":1048576,"temperature":0.2,"decision_only":false}
+```
+
+8 プロファイルすべて `ready: true`。`POST /api/vllm/switch` / `stop` 経由の起動・停止も
+実機で確認した（basaltq4: VRAM 18 → 21,472 MiB、stop 後 18 MiB・残留ゼロ）。
+
+### clef の VRAM（`llm` 側の設定変更との整合）
+
+atom2 (R9700 / **Vulkan**) と同一フラグ（`ctx 262,144 / -ub 16,384 / ngl 99`）だと、本機
+(RTX 5090 / **CUDA**) は CUDA が `-ub` ぶんの prefill activation を一括確保して
+39.1 GiB > 32 GiB で OOM になった。`ctx` を 1/16 にしても必要量が 20,017.78 MiB のまま
+不変だったことで犯人は KV でないと確定（clef は全プロンプトを 1 バッチで評価し
+**実効入力上限は `-ub`** なので ctx 削減に機能損失はない）。`-ub 16,384` は atom2 と同一に
+維持し `ctx=16384` + `ngl=20`（28以上はOOM / 24はused 31,016MiBで窮地）で used 29,270 MiB、
+11,325 tok prefill 1.821 s。`CLINE_MODEL_TABLE["clef"].context_max` は**元から 16384** で
+本変更と整合している（2537-2540 行の記述が正しい理解だった）。
+
 
