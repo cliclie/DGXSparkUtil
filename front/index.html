@@ -2641,8 +2641,13 @@ function renderThermal() {
 
 // ------------------------------------------------------------- 起動
 function applyPlatform() {
-  // dgx-spark は固定ラベル「DGX Spark」、atom2 / wsl はホスト名 (例: WhitebearATOM2)
-  const name = PLAT.platform === "dgx-spark" ? PLAT.label : (PLAT.hostname || PLAT.label);
+  // dgx-spark / verdandi は固定ラベル、atom2 / wsl はホスト名 (例: WhitebearATOM2)。
+  //   verdandi をラベル側へ追加した理由 (2026-12-16): Linux の hostname は小文字
+  //   強制で "verdandi" になり、運用者指定の表記 "Verdandi"（先頭大文字）を
+  //   表現できない。config.LABEL は "Verdandi" なので label を優先させる。
+  //   atom2 / wsl は hostname と label が実質同一表記のため従来どおり。
+  const useLabel = PLAT.platform === "dgx-spark" || PLAT.platform === "verdandi";
+  const name = useLabel ? PLAT.label : (PLAT.hostname || PLAT.label);
   const h1 = document.getElementById("hdr-title");
   if (h1) h1.textContent = name;
   document.title = name + " Monitor";
