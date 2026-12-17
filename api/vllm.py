@@ -2650,11 +2650,12 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.7,
     },
-    # --- basalt 0.7.2（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
+    # --- basalt 0.8.0（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
     #     2026-12-08 に basaltQ4ML を追加 / 2026-12-10 に 0.7.2 へ更新し 4 モードの
     #     max-running を config に明示＝fn 1・27B/q4/q4ml 2。監視側のコード変更なし /
-    #     2026-12-14 に basaltQ4 の pack を自建の ja-clean 版へ差し替え。これも監視側は無修正）---
-    # 4 モードは独立プロセス（basaltfn 8093 / basalt27b 8094 / **basaltq4・basaltq4ml は 8096 を共有**）。
+    #     2026-12-14 に basaltQ4 の pack を自建の ja-clean 版へ差し替え。これも監視側は無修正 /
+    #     2026-12-18 に basaltQ4Teg を追加＝5 モード。ja-clean は残置し port 8096 を共有）---
+    # 5 モードは独立プロセス（basaltfn 8093 / basalt27b 8094 / **basaltq4・basaltq4ml・basaltq4teg は 8096 を共有**）。
     # 2026-12-14 以降の basaltq4 は `satost112/Qwen4-35B-A3B-ja-clean`（BF16）を本機の
     # ~/model-builder レシピ（basalt v0.7.2 convert.py 4 ステップ）で NVFP4 化した自建 pack
     #   （Qwen4-35B-A3B-ja-clean-NVFP4.basalt / 34,384,266,163 B / SHA-256 97a4dc76…1d1a25ca）。
@@ -2706,6 +2707,28 @@ CLINE_MODEL_TABLE = {
         "max_output_recommended": 8192,
         "max_output_max": 32768,
         "temperature": 1.0,
+    },
+    "basaltq4teg": {
+        # 2026-12-18 追加。basaltQ4（自建 ja-clean pack）を**消さずに**併存させた 3 番目の
+        # Qwen4 pack。rSalone/Qwen4-35B-A3B-Tegiwa-JA-uncensored-NVFP4-Basalt の単一 pack
+        #   （Qwen4-35B-A3B-Tegiwa-JA-uncensored-NVFP4.basalt / 34,384,266,386 B /
+        #    SHA-256 950e0812…1570f1＝HF の lfs oid と実測一致）。
+        # ★ **無検閲モデル**（作者実測: HarmBench 240 問中 173 が応答／元モデル 7）。
+        #   basaltQ4 と同じ 0.0.0.0・無認証 LAN 公開（FW Basalt-8096 は /24 限定）に載るため、
+        #   常時運用は basaltQ4、必要ときだけ basaltQ4Teg、という使い分けを README に記載。
+        # 量子化フォーマットと形状は q4 / q4ml と同一（experts NVFP4・dense/head int8・
+        #   hyper-conn FP8・IQ4_NL PLE）なので context / sampling も同じ。sampling は
+        #   configs/basalt-q4teg-nvfp4.json が temperature 0.2 / top-p 0.9 / top_k 20 を明示
+        #   （この表は静的なので config を変えたらここも直す）。
+        # 2026-12-18 実測: `--ple-io ram` で cuda0 19.1 GiB・ctx 1,048,576・slots 2、
+        #   served id は `qwen4-35b-a3b-tegiwa-uncensored-nvfp4`（id は /v1/models から動的取得）。
+        #   作者推奨の `--drafter mtp` は本機 basalt 0.8.0 では約 −19%（dflash2 1,165/1,146 対
+        #   mtp 938/940/936 T/s）→ 既定は DFlash 2 のまま（start-q4teg.sh は --drafter を渡さない）。
+        "images": True,
+        "context_max": 1048576,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 0.2,
     },
 }
 

@@ -104,6 +104,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [2026-12-08 更新の WSL 反映: basaltQ4ML（Qwen4 Multilingual-Fix 焼き込み pack・port 8096 を共有）追加](#2026-12-08-更新の-wsl-反映-basaltq4mlqwen4-multilingual-fix-焼き込み-pack・port-8096-を共有追加本機--whitebear2026-wsl)
 - [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--whitebearatom1)
 - [2026-12-14 更新の WSL 反映: basaltQ4 の重みを自建 `Qwen4-35B-A3B-ja-clean` NVFP4 pack へ差し替え](#2026-12-14-更新の-wsl-反映-basaltq4-の重みを自建-qwen4-35b-a3b-ja-clean-nvfp4-pack-へ差し替え本機--whitebear2026-wsl)
+- [2026-12-18 更新の basalt 反映: basaltQ4Teg（Qwen4-35B-A3B Tegiwa-JA uncensored NVFP4・無検閲・port 8096 を共有）追加（本機 = Verdandi）](#2026-12-18-更新の-basalt-反映-basaltq4tegqwen4-35b-a3b-tegiwa-ja-uncensored-nvfp4・無検閲・port-8096-を共有追加本機--verdandi)
 - [実装メモ(2026-12-11)](#実装メモ2026-12-11)
 - [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--whitebearatom1)
 - [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--whitebearatom1)
@@ -7156,6 +7157,86 @@ source ~/llm/script/model-ctl.sh && basaltQ4
 `cresome/Qwen4-35B-A3B-ja-clean`＝現行）。`model-ctl.sh` の `_mc_bench_hf_of` は
 `basaltq4 → cresome/Qwen4-35B-A3B-ja-clean` に更新済みで、`llm` 一覧の「モデル」列が
 現行 pack を指す。
+
+## 2026-12-18 更新の basalt 反映: basaltQ4Teg（Qwen4-35B-A3B Tegiwa-JA uncensored NVFP4・無検閲・port 8096 を共有）追加（本機 = Verdandi）
+
+`~/llm` の basalt に **9 本目のモード `basaltq4teg`** が増えた。依頼は「`basaltQ4`（自建 ja-clean pack）の
+重みを `rSalone/Qwen4-35B-A3B-Tegiwa-JA-uncensored-NVFP4-Basalt` に置き換えたい（元重みは消さない）」で、
+**ja-clean pack は削除せず**、port 8096 を共有する 3 番目の Qwen4 pack として併存させる形にした
+（`basaltq4` は従来どおり ja-clean のまま起動できる）。全容は
+`~/llm/basalt-kit/README.md` §Tegiwa-JA uncensored 版と `~/llm/bench/2026-12-18-q4teg/`。
+
+### 追加した重みとモード（`~/llm` 側）
+
+| | pack | サイズ | SHA-256 |
+|---|---|---:|---|
+| 新規 `basaltq4teg` | `basalt-data/models/Qwen4-35B-A3B-Tegiwa-JA-uncensored-NVFP4.basalt` | 34,384,266,386 B | `950e0812…1570f1`（**HF の lfs oid と実測一致**） |
+| 据え置き `basaltq4` | `basalt-data/models/Qwen4-35B-A3B-ja-clean-NVFP4.basalt` | 34,384,266,163 B | `97a4dc76…1d1a25ca` |
+
+- `basalt-kit/configs/basalt-q4teg-nvfp4.json`（alias **`qwen4-35b-a3b-tegiwa-uncensored-nvfp4`**／ctx 1,048,576・
+  KV int8・`max-running: 2`・vision dynamic・`temperature 0.2 / top_p 0.9 / top_k 20`＝**q4 と同じ sampling**）・
+  `start-q4teg.sh`（`--ple-io ram`）を新規。`_basalt-run.sh` / `stop.sh` の config 探索 / `setup.sh --weights` の
+  `SPECS`（これで 4 pack）/ `model-ctl.sh` の 9 モード化（`_mc_basalt_cfg_of`・`_mc_basalt_port`・
+  `_mc_mode_start_script`・`_mc_mode_up`・`_mc_launch` の port 共有判定・preflight・`basaltQ4Teg()` 等）を拡張
+- 随伴修正: `setup.sh` の `hf` 解決を **`exllama3/tabbyapi/venv/bin/hf` にフォールバック**
+  （既定の `exllama3/kit/.venv/bin/hf` は 2026-12-16 の実機移行で消滅しており、`--weights` が即失敗していた）
+
+### DGXSparkUtil 側の変更（2 箇所）
+
+- `api/wsl_modelctl_bridge.sh`: `_mc_engine_of()` の basalt 行に **`|basaltq4teg`** を追加（engine `basalt`）。
+  bridge の `list` / `status` / `switch` / `stop` / `params` は `_MC_MODES` と `basalt*` の汎用分岐だけで動くため、
+  **これ 1 行でモード一覧・起動・稼働判定・`params`（`config_json` / `model_name` / `context_length`）まで追従**する
+- `api/vllm.py`: `CLINE_MODEL_TABLE` に **`basaltq4teg`**（`images=True` / `context_max=1048576` /
+  `max_output_recommended=8192` / `max_output_max=32768` / **`temperature=0.2`**）を追加。
+  **この表は import 時に評価される静的 dict なので、反映には API の再起動が必要**
+  （`sudo systemctl restart dgx-spark-api.service`。bridge 側は毎回 source するので再起動不要）
+  - 節コメントも更新（basalt 0.7.2 → **0.8.0**／4 モード → **5 モード**／8096 共有が 3 モードに）
+  - served model id は監視側が `/v1/models` から動的取得するため追加の焼き込みは不要（従来どおり）
+
+### 実測（2026-12-18・`bench_basalt.py` の全モード統一式・14 samples 中央値）
+
+| 指標 | `basaltQ4Teg` | 比較: `basaltQ4`（2026-12-17） |
+|---|---:|---:|
+| prefill | **37,655.1 T/s**（範囲 29,806.9〜37,746.6） | 37,116.4 |
+| decode | **1,125.4 T/s**（範囲 1,054.7〜1,194.6） | 1,109.3 |
+| TTFT | **0.094 s** | 0.096 |
+| メモリ（`/metrics` `hardware.gpus.mem_used`） | **21.12 GiB**（peak 22.38・`expert_slots 10,240` 全 resident） | 21.11 |
+
+→ **速度は同等（ノイズ内）**。品質差分は作者公称（日本語の外国語混入 78.7%→16.8%／思考トークン中央値 約 4 割減／
+**無検閲**＝HarmBench 240 問中 173 が応答）。本機での `mlcheck.py` 比較と日本語 6 ケース比較は**未実施**。
+
+**作者推奨の `--drafter mtp` は本機では採用しない**（作者公称 +19〜28% は **basalt v0.7.1** の測定）。
+同一プロンプト（414 tok・temp 0）で実測したところ逆転した: **DFlash 2（既定）1,165.3 / 1,146.4 T/s** 対
+**mtp 937.8 / 939.8 / 935.9 T/s＝約 −19%**。0.8.0 が Qwen4 の MTP draft vocab を 24,000 に変えて受理率が
+下がった（`~/llm/docs/update-survey-20261217.md` §3-3）のと整合するため、`start-q4teg.sh` は `--drafter` を
+渡さない（`basaltq4teg --drafter mtp` で透過される）。
+
+### 監視側反映の実測（`http://127.0.0.1:8090`・API 再起動後）
+
+`sudo -n systemctl restart dgx-spark-api.service`（`dgx-spark-api.service`・WorkingDirectory=`api`）を
+適用してから確認した。
+
+| 項目 | 値 |
+|---|---|
+| `bash api/wsl_modelctl_bridge.sh list` | **9 行**（`basaltq4` / `basaltq4ml` / `basaltq4teg` が並ぶ）。`basaltq4teg` は `engine basalt`・`ready=1`・`running=0` |
+| 同上 `params basaltq4teg` | `port 8096` / `start_script start-q4teg.sh` / `weights_ready yes` / `context_length 1048576` / `config_json configs/basalt-q4teg-nvfp4.json` / `model_name qwen4-35b-a3b-tegiwa-uncensored-nvfp4` |
+| `GET /api/vllm/status`（未起動時） | `containers` **9 件**・`basaltq4teg` は `ready=true` / `running=false` |
+| `GET /api/vllm/cline?profile=basaltq4teg`（未起動時） | **409**（`vllm.py` 2827 行の仕様どおり＝稼働中モデルのみ返す。不明プロファイルの 404 とは区別される） |
+| `GET /api/vllm/status`（起動後） | `active` = `profile basaltq4teg`・port **8096**・`model_name qwen4-35b-a3b-tegiwa-uncensored-nvfp4`・`health true`・`engine basalt` |
+| `GET /api/vllm/cline?profile=basaltq4teg`（起動後） | `base_url http://192.168.0.104:8096/v1/`・`model_id qwen4-35b-a3b-tegiwa-uncensored-nvfp4`・`supports_images true`・`context_recommended/max` **1048576**・`max_output_recommended/max` 8192 / 32768・**`temperature 0.2`**（＝新 table エントリが効いている） |
+| `active.metrics`（16 tok の超短応答 1 本後） | `generation_tokens_per_s 304.0`・`ttft_s 0.04`・`e2e_latency_s 0.1`・`spec_accept_rate_pct 27.8`・`prompt_tokens_per_s 953.8`（短応答なので絶対値は参考値。`_basalt_metrics` 経路がそのまま機能） |
+
+- **既知の落とし穴（2026-12-07 と同根・今回も再現）**: `start-q4teg.sh` を直接起動すると `uptime_str` が
+  実起動経過時間と食い違う（`20:46:15` と表示。logs の `ctl-<ts>.log` から算出する方式のため、
+  model-ctl を通さない起動はファイルが無い）。`basaltq4teg` コマンド（model-ctl 経由）か
+  `bridge switch basaltq4teg` で起動すれば正しい。Web UI 運用では発生しない。
+
+### 注意（監視 UI に出さない前提）
+
+`basaltQ4` と同じ **`0.0.0.0`・無認証**（FW `Basalt-8096` は /24 限定）で動く**無検閲モデル**なので、
+常時運用は `basaltQ4`、必要時にだけ `basaltQ4Teg` を起動する運用を `~/llm/README.md` と
+`~/llm/basalt-kit/README.md` に明記した。Web UI のコンボボックスから起動可能になるため、
+LAN 公開を続けるなら api-key か FW 制限のどちらかを検討する。
 
 ## verdandi 実機プラットフォーム追加 (2026-12-16 / 本機 = Verdandi)
 
