@@ -124,6 +124,19 @@ Clineで作業を行うときの所作
   （`~/llm/basalt-kit/stop.sh`・`exllama3/tabbyapi/stop.sh` など `pkill -f` を掃除に使うスクリプトすべてに共通）
 - 停止後は**状態を実測で確認してから次に進む**（`readlink -f current`／`nvidia-smi` の used／`/health` の版・loaded）
 
+## ★ `editor` の `old_text` を狭く取ると旧実装が残骸として残り、Python では「二重定義」が両方走る（2026-12-17 実測）
+
+- 事象: docstring だけ差し替える編集で `new_text` に import 以降も含めた結果、**同じファイルに旧 `def main()` と `if __name__ == "__main__": main()` が残った**。
+  Python はモジュールを上から実行するため **新版 → 旧版へ再定義 → 旧版でもう 1 周**し、**単一プロセスが想定倍数のリクエストを送った**（longpp.py で 6 本）
+- **誤診の罠**: この余計な 3 本は「旧版の print 形式（新しい引数を無視）」で出るため、**外部プロセスの混入にそっくりに見える**。
+  実際に本件では「ユーザー側の実運用」「Cline の実行基盤によるコマンド二重実行」と**二度誤診**し、VS Code セッションを再起動しても消えなかった
+  （決着の鍵は `ss -tnp state established '( dport = :PORT )'` で **client PID が 1 個しかない**ことを確認したこと → `grep -c 'def main'` へつながった）
+- **手順**: 実行系スクリプトを `editor` で編集したら、コミット前に必ず
+  1. `grep -c 'def 関数名'` と `grep -n '__main__'` で重複を確認
+  2. **副作用の総数**（サーバー側 `/metrics` のリクエスト増分、生成ファイル数など）が意図どおりか実測
+  3. `python3 -m py_compile` は**重複定義を検出できない**（通るので過信しない）
+- 「外部のせい」にする前に、**自分の編集でファイルが二重定義になっていないか**を先に疑う
+
 # LLM Thinking & Output Constraints
 - **Do not output loose markdown formatting inside `<thinking>` tags.** Never use triple backticks (```) or unclosed symbols inside the thinking block, as it may break the parser or cause a token timeout.
 - **Ensure to close the `</thinking>` tag promptly.** Keep the inner thought process concise and actionable. Do not wander or repeat the same logical loops infinitely.
