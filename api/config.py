@@ -153,7 +153,7 @@ PLATFORMS: dict[str, dict] = {
     # (未設定キーは _cfg() の既定値に落ちるため既存 3 環境の解決値は従来と同一)。
     # WSL 環境を引き継いだ裸金属だが、以下が異なる:
     #   memory_mode=discrete : RAM 127GiB と VRAM 32GiB は別物 → 「RAM」「VRAM」2 ゲージ
-    #   backend=modelctl     : docker 未導入。model-ctl.sh の 8 モードを VRAM 排他運用
+    #   backend=modelctl     : docker 未導入。model-ctl.sh の 9 モードを VRAM 排他運用
     #   rag_enabled=False    : 本機に RAG 環境なし (sociax-rag は atom 系)
     #   params_editable=False: 設定形式が複数 (json / .env / yml) → 表示のみ
     #   lhm_url 未設定       : 裸金属なので Windows ホストのセンサー不要
