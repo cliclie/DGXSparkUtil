@@ -7366,7 +7366,7 @@ sudo ufw allow from 192.168.0.0/24 to any port 8098 proto tcp
 
 - `api/wsl_modelctl_bridge.sh`: `_mc_engine_of()` のBasalt分岐に `basaltm5` を追加。
 - `api/vllm.py`: `CLINE_MODEL_TABLE` に `basaltm5` を追加
-  （`images=True`・`context_max=32768`・`max_output_recommended=8192`・
+  （`images=True`・`context_max=1048576`・`max_output_recommended=8192`・
   `max_output_max=32768`・`temperature=1.0`）。
 - `sudo systemctl restart dgx-spark-api.service` 後に反映を確認。
 
@@ -7381,10 +7381,11 @@ sudo ufw allow from 192.168.0.0/24 to any port 8098 proto tcp
 | basaltQ4 | 41,762.6 | 1,186.4 | 0.090 | 21.11 |
 | basaltQ4ML | 41,734.0 | 1,113.2 | 0.090 | 21.11 |
 | basaltQ4Teg | 41,721.3 | 1,125.2 | 0.090 | 21.11 |
-| basaltM5 | 6,493.4 | 403.2 | 0.550 | 29.54 |
+| basaltM5 | 6,183.2 | 369.2 | 0.570 | 23.38 |
 
 Mistralは常にthinkingするため、ほかのモデルと速度を直接比較しない。生データは
-`~/llm/basalt-kit/bench/2026-12-19/`。
+`~/llm/basalt-kit/bench/2026-12-19-mistral-1m/`（1M）と
+`~/llm/basalt-kit/bench/2026-12-19/`（32K）に保存しています。
 
 ### 監視側の検証結果
 
@@ -7393,6 +7394,16 @@ Mistralは常にthinkingするため、ほかのモデルと速度を直接比�
 - `POST /api/vllm/switch`（`basaltm5`）: `success=true`・`exit_code=0`。
 - 起動後 `GET /api/vllm/cline?profile=basaltm5`:
   `base_url=http://192.168.0.104:8098/v1/`・`model_id=mistral-5-nano-preview-mxfp4`・
-  `supports_images=true`・`context_recommended/max=32768`。
+  `supports_images=true`・`context_recommended/max=1048576`。
+
+Mistralの現在の設定は `max-context=1048576` で、上の `basaltM5` 行は1M実測です。
+
+| 設定 | prefill (tok/s) | decode (tok/s) | TTFT (s) | メモリ (GiB) |
+|---|---:|---:|---:|---:|
+| 32K（保存） | 6,493.4 | 403.2 | 0.550 | 29.54 |
+| 1M（現行） | 6,183.2 | 369.2 | 0.570 | 23.38 |
+
+32Kの生データは `~/llm/basalt-kit/bench/2026-12-19/`、1Mの生データは
+`~/llm/basalt-kit/bench/2026-12-19-mistral-1m/` に保存しています。
 - LAN IP `http://192.168.0.104:8098/health` も確認。既存Basalt5モードも0.9.0で
   起動・chat（HTTP 200）・停止までPASS。

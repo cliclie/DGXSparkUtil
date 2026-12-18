@@ -2749,7 +2749,7 @@ CLINE_MODEL_TABLE = {
         # 2026-12-19 追加。Basalt 0.9.0 必須の自己完結型 MXFP4 pack。
         # LAN公開は Ubuntu実機の UFW で 192.168.0.0/24 から 8098/tcp を許可。
         "images": True,
-        "context_max": 32768,
+        "context_max": 1048576,
         "max_output_recommended": 8192,
         "max_output_max": 32768,
         "temperature": 1.0,
