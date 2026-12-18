@@ -109,6 +109,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--whitebearatom1)
 - [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--whitebearatom1)
 - [verdandi 実機プラットフォーム追加 (2026-12-16 / 本機 = Verdandi)](#verdandi-実機プラットフォーム追加-2026-12-16--本機--verdandi)
+- [Mistral 5 Nano（mistral5nano / 8039）追加の反映 (2026-12-19 / 本機 = WhitebearATOM1)](#mistral-5-nanomistral5nano--8039追加の反映-2026-12-19--本機--whitebearatom1)
 
 
 
@@ -7083,6 +7084,7 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
 - **ロールバック**（`~/llm` 側・旧イメージ/タグは残置）: 8016 は
   `docker tag local/tabbyapi-arm64:1.6.9-brotli local/tabbyapi-arm64:latest`、8037 は compose の 2 行を
   `1.7.2-brotli` へ戻す。詳細は `~/llm/docs/update-ab-20261214-exllamav3-174.md` §5.2。
+
 ## 2026-12-14 更新の WSL 反映: basaltQ4 の重みを自建 `Qwen4-35B-A3B-ja-clean` NVFP4 pack へ差し替え（本機 = Whitebear2026-WSL）
 
 `~/llm` の **`basaltQ4`（port 8096・ctx 1,048,576・`--ple-io ram`・`max-running: 2`）** の pack を、
@@ -7308,4 +7310,36 @@ atom2 (R9700 / **Vulkan**) と同一フラグ（`ctx 262,144 / -ub 16,384 / ngl 
 11,325 tok prefill 1.821 s。`CLINE_MODEL_TABLE["clef"].context_max` は**元から 16384** で
 本変更と整合している（2537-2540 行の記述が正しい理解だった）。
 
+## Mistral 5 Nano（`mistral5nano` / 8039）追加の反映 (2026-12-19 / 本機 = WhitebearATOM1)
+
+`~/llm` 側で **Mistral 5 Nano**（NemoChonk-Nano-95B-A7B-Preview・95.2B total / 6.7B active MoE・
+**ネイティブ 1M ctx**・ビジョン・内蔵 MTP）を `mistral5nano` / **8039** として追加。エンジンは tonyd2wild
+DGX Spark レシピ（E32・vllm-omni nightly + Mistral vLLM フォーク 16916ca8 パッチ・**Humming SM12x
+Hopper 経路** — GB10 sm_121 は tcgen05 が無く公式フォークの Blackwell MoE kernel が動かないため）
+
+- **採用サマリ**（正本記録: `~/llm/docs/plan-20261219-nemochonk-nano-95b.md` §8・llm コミット `d7762b1`）:
+  - 同日 A/B（対照 = qwen38hermes 8035・ベースライン再実測 27.85 / 837.9 T/s = 記録値整合）:
+    **decode 62.68 T/s = ×2.25・prefill 2,975.89 T/s = ×3.55**・短文 TTFT 0.36 s・
+    prefill TTFT（10.8K）3.63 s vs 12.91 s
+  - checks.py **17/17**（tool 9 ケース + vision + reasoning effort low/high/max・none→400 期待動作）・
+    ja20 **19/20**（j09 = 敬語判定基準レベル・infernix 同等）・needle **131K / 523K PASS**・
+    KV pool 5,436,146 tok = full 1M の 5.18 並列・重み常駐 55.63 GiB / ロード 62 s・起動 3:28
+    （初回 Triton JIT 含む・2 回目は 2:19）
+  - ドライバ 580.196.07: cu132 wheel の Marlin repack = CUDA 13.2 PTX で JIT 不可の問題はレシピ内蔵の
+    `VLLM_DISABLED_KERNELS` 回避が有効（起動ログ エラー 0）
+- **DGXSparkUtil 側の変更**（コミット `fffd108` + `dc58c62`）:
+  - `api/vllm.py` `CLINE_MODEL_TABLE` に `mistral5nano` 追加（images True・context_max 1048576・
+    max_output_recommended 8192 / max_output_max 32768・temperature 1.0）
+  - `api/thermal_guard.sh` CONTAINERS 既定に `vllm-nemochonk-nano` 追加（現行 groups=1 モードは温度ゾーン
+    律速のみ・containers 判定は通常 clock 分岐使用）
+  - **`reasoning_effort_options` を mistral5nano は `["Low","High","Max"]` 限定**（`_cline_config_modelctl`
+    と compose 分岐の両経路・basalt/clef パターン準拠）— none/medium/xhigh → HTTP 400（実測・レシピ
+    checks.py）。汎用既定リスト（None/Medium/High/XHigh）のままだとダッシュボードから無効値を選んで
+    400 になるため
+  - **反映には API 再起動要**（vllm.py は import 時 1 回読み）: ユーザーが sudo restart を 2 回実施
+    （07:07 / 07:09）・反映確認済 — `/api/vllm/cline` が context_max 1048576・temperature 1.0・
+    supports_images true・reasoning_effort_options Low/High/Max を返す
+- **注意**: reasoning の無効化は不可（none → 400・low が最安）・推奨サンプリング temp 1.0 / top_p 1.0 /
+  min_p 0.005（リクエスト毎）・`chat_template_kwargs` 拒否（`~/llm` 側 bench_speed.py に
+  `--reasoning-effort` 追加済み・bench_all.sh の run_one は第 5 引数 effort 化済み）
 
