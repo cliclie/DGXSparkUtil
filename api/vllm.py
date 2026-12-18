@@ -2810,6 +2810,12 @@ def _cline_config_modelctl(active: dict) -> dict:
     #   "unknown reasoning effort 'bogus': use none, low, medium, high or max"）
     if profile.startswith("basalt"):
         reasoning_options = ["None", "Low", "Medium", "High", "XHigh", "Max"]
+    # Mistral 5 Nano（mistral5nano・tonyd2wild DGX Spark レシピ・2026-12-19 追加）:
+    # reasoning_effort は low/high/max のみ受理（none → HTTP 400 "reasoning_effort should be
+    # one of ['low', 'high', 'max']"・medium/xhigh も同 400・無効化不可・レシピ checks.py の
+    # reasoning_none 検査で実測: 400 期待動作）。
+    if profile == "mistral5nano":
+        reasoning_options = ["Low", "High", "Max"]
     if profile == "clef":
         decision_only = bool(_clef_models_info(port).get("decisions"))
         reasoning_options = ["None"]
@@ -2941,6 +2947,9 @@ def get_cline_config(profile: str | None = None) -> dict:
                 context_recommended = int(ub)
                 context_max = int(ub)
         # 生成しないので reasoning 指定は存在しない（出力トークンは table の 0）
+    if profile == "mistral5nano":
+        # Mistral 5 Nano: reasoning_effort は low/high/max のみ受理（none/medium/xhigh → 400・無効化不可）
+        reasoning_options = ["Low", "High", "Max"]
     max_output_recommended = table.get("max_output_recommended", 8192)
     max_output_max = table.get("max_output_max", 32768)
     if temperature is None:
