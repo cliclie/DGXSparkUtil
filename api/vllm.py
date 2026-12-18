@@ -2488,6 +2488,21 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 131072,
         "temperature": 1.0,  # 公式推奨（thinking）
     },
+    # 2026-12-19 追加: Mistral 5 Nano（NemoChonk-Nano-95B-A7B-Preview・8039・tonyd2wild
+    #   DGX Spark レシピ E32・vllm-omni nightly + Mistral フォーク 16916ca8 パッチ・
+    #   ネイティブ 1M）。context_max はネイティブ 1M（max_position_embeddings=1,048,576・
+    #   YaRN 不要・レシピ実測の完全 1M needle PASS・KV pool 5,060,578 tok = full 1M の
+    #   4.83 並列）。temperature は公式推奨 1.0（top_p 1.0 / min_p 0.005 はリクエスト毎・
+    #   本表のスキーマに min_p キー无いためコメントで注記）。
+    #   reasoning_effort は **low/high/max のみ（none → HTTP 400・無効化不可）**・
+    #   chat_template_kwargs 拒否（サーバー既定 high）。
+    "mistral5nano": {
+        "images": True,  # vision: Pixtral 系エンコーダ 30 層（TORCH_SDPA バックエンド）
+        "context_max": 1048576,  # ネイティブ 1M（YaRN 不要）
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,  # 公式推奨
+    },
     "mimo_flash": {
         "images": False,  # テキスト専用（Vision/Audio なし）
         "context_max": 262144,  # KV cache_size（1M Q8 は MemAvailable 不足のため 262K）
