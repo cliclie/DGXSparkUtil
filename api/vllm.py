@@ -2665,12 +2665,12 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.7,
     },
-    # --- basalt 0.8.0（WSL modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
+    # --- basalt 0.9.0（Verdandi modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
     #     2026-12-08 に basaltQ4ML を追加 / 2026-12-10 に 0.7.2 へ更新し 4 モードの
     #     max-running を config に明示＝fn 1・27B/q4/q4ml 2。監視側のコード変更なし /
     #     2026-12-14 に basaltQ4 の pack を自建の ja-clean 版へ差し替え。これも監視側は無修正 /
-    #     2026-12-18 に basaltQ4Teg を追加＝5 モード。ja-clean は残置し port 8096 を共有）---
-    # 5 モードは独立プロセス（basaltfn 8093 / basalt27b 8094 / **basaltq4・basaltq4ml・basaltq4teg は 8096 を共有**）。
+    #     2026-12-19 に basaltM5 を追加＝6 モード。ja-clean は残置し port 8096 を共有）---
+    # 6 モードは独立プロセス（basaltfn 8093 / basalt27b 8094 / basaltm5 8098 / **basaltq4・basaltq4ml・basaltq4teg は 8096 を共有**）。
     # 2026-12-14 以降の basaltq4 は `satost112/Qwen4-35B-A3B-ja-clean`（BF16）を本機の
     # ~/model-builder レシピ（basalt v0.7.2 convert.py 4 ステップ）で NVFP4 化した自建 pack
     #   （Qwen4-35B-A3B-ja-clean-NVFP4.basalt / 34,384,266,163 B / SHA-256 97a4dc76…1d1a25ca）。
@@ -2744,6 +2744,15 @@ CLINE_MODEL_TABLE = {
         "max_output_recommended": 8192,
         "max_output_max": 32768,
         "temperature": 0.2,
+    },
+    "basaltm5": {
+        # 2026-12-19 追加。Basalt 0.9.0 必須の自己完結型 MXFP4 pack。
+        # LAN公開は Ubuntu実機の UFW で 192.168.0.0/24 から 8098/tcp を許可。
+        "images": True,
+        "context_max": 32768,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,
     },
 }
 

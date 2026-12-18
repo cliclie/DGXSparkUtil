@@ -105,6 +105,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--whitebearatom1)
 - [2026-12-14 更新の WSL 反映: basaltQ4 の重みを自建 `Qwen4-35B-A3B-ja-clean` NVFP4 pack へ差し替え](#2026-12-14-更新の-wsl-反映-basaltq4-の重みを自建-qwen4-35b-a3b-ja-clean-nvfp4-pack-へ差し替え本機--whitebear2026-wsl)
 - [2026-12-18 更新の basalt 反映: basaltQ4Teg（Qwen4-35B-A3B Tegiwa-JA uncensored NVFP4・無検閲・port 8096 を共有）追加（本機 = Verdandi）](#2026-12-18-更新の-basalt-反映-basaltq4tegqwen4-35b-a3b-tegiwa-ja-uncensored-nvfp4・無検閲・port-8096-を共有追加本機--verdandi)
+- [2026-12-19 Basalt 0.9.0 / Mistral 5 Nano Preview追加（Verdandi実機）](#2026-12-19-basalt-090--mistral-5-nano-preview追加verdandi実機)
 - [実装メモ(2026-12-11)](#実装メモ2026-12-11)
 - [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--whitebearatom1)
 - [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--whitebearatom1)
@@ -7343,3 +7344,55 @@ Hopper 経路** — GB10 sm_121 は tcgen05 が無く公式フォークの Black
   min_p 0.005（リクエスト毎）・`chat_template_kwargs` 拒否（`~/llm` 側 bench_speed.py に
   `--reasoning-effort` 追加済み・bench_all.sh の run_one は第 5 引数 effort 化済み）
 
+## 2026-12-19 Basalt 0.9.0 / Mistral 5 Nano Preview追加（Verdandi実機）
+
+Basaltを0.8.0から0.9.0へ更新し、新しいモデル管理モード `basaltm5`（コマンド `basaltM5`）を追加した。
+対象packは `jesdga/Mistral-5-Nano-Basalt` の `Mistral-5-Nano-Preview-MXFP4.basalt`（59.21 GB・Basalt 0.9.0必須）。
+独立ポートは **8098**、aliasは `mistral-5-nano-preview-mxfp4`。
+
+### LAN公開とファイアウォール
+
+ホストはWSLではなくUbuntu 26.04のネイティブ実機。既存の `add_firewall_basalt_*.ps1` は
+WSLのHyper-V用なので使用せず、Ubuntu実機の **UFW** で設定した。
+
+```sh
+sudo ufw allow from 192.168.0.0/24 to any port 8098 proto tcp
+```
+
+`ufw status verbose` で `8098/tcp ALLOW IN 192.168.0.0/24` を確認済み。
+`server.host` は `0.0.0.0`、APIキーは既存Basaltと同様に未設定で、LANは `/24` に限定。
+
+### DGXSparkUtil側の変更
+
+- `api/wsl_modelctl_bridge.sh`: `_mc_engine_of()` のBasalt分岐に `basaltm5` を追加。
+- `api/vllm.py`: `CLINE_MODEL_TABLE` に `basaltm5` を追加
+  （`images=True`・`context_max=32768`・`max_output_recommended=8192`・
+  `max_output_max=32768`・`temperature=1.0`）。
+- `sudo systemctl restart dgx-spark-api.service` 後に反映を確認。
+
+### 2026-12-19の実測
+
+`srvbench.sh 7` / `bench_basalt.py`・ウォームアップ1件除外の7 samples中央値。
+
+| モード | prefill (tok/s) | decode (tok/s) | TTFT (s) | メモリ (GiB) |
+|---|---:|---:|---:|---:|
+| basaltFN | 6,500.6 | 432.6 | 0.550 | 29.78 |
+| basalt27B | 16,624.0 | 325.8 | 0.230 | 20.54 |
+| basaltQ4 | 41,762.6 | 1,186.4 | 0.090 | 21.11 |
+| basaltQ4ML | 41,734.0 | 1,113.2 | 0.090 | 21.11 |
+| basaltQ4Teg | 41,721.3 | 1,125.2 | 0.090 | 21.11 |
+| basaltM5 | 6,493.4 | 403.2 | 0.550 | 29.54 |
+
+Mistralは常にthinkingするため、ほかのモデルと速度を直接比較しない。生データは
+`~/llm/basalt-kit/bench/2026-12-19/`。
+
+### 監視側の検証結果
+
+- `bridge list`: **10行**、`basaltm5` は `engine basalt`・`ready=1`。
+- `GET /api/vllm/status`: **10プロファイル**、新規プロファイルを表示。
+- `POST /api/vllm/switch`（`basaltm5`）: `success=true`・`exit_code=0`。
+- 起動後 `GET /api/vllm/cline?profile=basaltm5`:
+  `base_url=http://192.168.0.104:8098/v1/`・`model_id=mistral-5-nano-preview-mxfp4`・
+  `supports_images=true`・`context_recommended/max=32768`。
+- LAN IP `http://192.168.0.104:8098/health` も確認。既存Basalt5モードも0.9.0で
+  起動・chat（HTTP 200）・停止までPASS。
