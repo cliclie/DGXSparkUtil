@@ -7327,7 +7327,7 @@ Hopper 経路** — GB10 sm_121 は tcgen05 が無く公式フォークの Black
     （初回 Triton JIT 含む・2 回目は 2:19）
   - ドライバ 580.196.07: cu132 wheel の Marlin repack = CUDA 13.2 PTX で JIT 不可の問題はレシピ内蔵の
     `VLLM_DISABLED_KERNELS` 回避が有効（起動ログ エラー 0）
-- **DGXSparkUtil 側の変更**（コミット `fffd108` + `dc58c62`）:
+- **DGXSparkUtil 側の変更**（コミット `0008564` + `974183f`・origin/main への rebase 後値）:
   - `api/vllm.py` `CLINE_MODEL_TABLE` に `mistral5nano` 追加（images True・context_max 1048576・
     max_output_recommended 8192 / max_output_max 32768・temperature 1.0）
   - `api/thermal_guard.sh` CONTAINERS 既定に `vllm-nemochonk-nano` 追加（現行 groups=1 モードは温度ゾーン
