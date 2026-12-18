@@ -3,7 +3,7 @@
 # API (dgx-spark-api.service) は cliclie 権限のまま、特権はこの unit にだけ限局する。
 #
 # モードは起動時に自動判定 (THERMAL_MODE=clock|power で上書き可能)。両機同一スクリプト。
-#   clock = NVIDIA GB10 (atom1)。nvidia-smi -lgc / -rgc で GPU クロックを絞る
+#   clock = NVIDIA GB10 (urd)。nvidia-smi -lgc / -rgc で GPU クロックを絞る
 #   power = AMD R9700  (atom2)。sysfs power1_cap で GPU 電力上限を絞る
 #
 # --- clock (GB10) ---------------------------------------------------------------
@@ -90,10 +90,10 @@ LOCK_CRIT="${THERMAL_LOCK_CRIT_MHZ:-1000}"
 # install_service.sh が unit へ Environment=THERMAL_CONTAINERS= (空文字) を注入して
 # 発動対象を無くすが、${VAR:-default} だと空文字も既定リストへフォールバックして
 # 対象が残ってしまう (2026-10-30 に実測: containers=vllm-nemotron120b ... と起動ログ)。
-# 未設定 (atom1 / atom2 の既定) は従来どおり既定リストを使う。
+# 未設定 (urd / atom2 の既定) は従来どおり既定リストを使う。
 # 2026-12-05: Qwen4-35B-A3B 環境（tabbyapi-qwen4-4p17 / 8037）を追加。1M の長文 prefill は
 #   4p05 と同じ熱量が出る（2026-11-25 に acpitz 97 ℃ 実測あり）。
-#   **注意（2026-12-05 06:22 の起動ログで確認）**: atom1 の unit は
+#   **注意（2026-12-05 06:22 の起動ログで確認）**: urd の unit は
 #   `Environment=... THERMAL_GROUPS=1` を注入しているので `loop_clock_groups`（L342）が走り、
 #   あちらは「コンテナ名による稼働判定は行わない＝モデルを問わず常時監視」（L341）のため
 #   **このリストは効かない**（Qwen4 も温度だけで守られる）。リストが実際に照合されるのは
@@ -126,7 +126,7 @@ fi
 
 # --- clock groups (2026-11-01 案A: CPU 温度と GPU 温度を別々に監視) -------------
 # THERMAL_GROUPS=1 で有効。既定 0 = 従来の単一ヒステリシス (max(acpitz, GPU温度)) を
-# そのまま維持するので atom2 ほか既存機は無影響。WhitebearATOM1 の unit だけで有効化し、
+# そのまま維持するので atom2 ほか既存機は無影響。Urd の unit だけで有効化し、
 # 監視はモデル (コンテナ名) を問わない常時監視にする。
 GROUPS="${THERMAL_GROUPS:-0}"
 # --- CPU 側: acpitz のうち TGPU を除く zone の最大 ------------------------------
@@ -171,7 +171,7 @@ gpu_query() {  # $1 = query field
 
 # 温度文字列を整数℃に丸める (空・"N/A" 等の非数値は 0)。
 # 本機 WSL2 (RTX 5090) の nvidia-smi は temperature.gpu を "34.90" のような**小数**で
-# 返す (GB10 / atom1 は整数)。本スクリプトは #!/bin/sh = dash で動くため
+# 返す (GB10 / urd は整数)。本スクリプトは #!/bin/sh = dash で動くため
 # `[ "34.90" -gt 0 ]` が "Illegal number" で失敗し、比較演算自体が効かず
 # max(acpitz, GPU) が acpitz 側 (WSL では 0) のままになる (2026-11-12 実測:
 # /run/thermal/state が gpu_c=34.90 なのに temp_c=0、2 秒ごとに journal へエラー)。

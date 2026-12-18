@@ -2,7 +2,7 @@
 # wsl_modelctl_bridge.sh — model-ctl.sh を source して DGXSparkUtil API に機械可読出力を与える
 #
 # 位置づけ: WSL2 (Whitebear2026) 向けのモデル切替バックエンド (backend=modelctl)。
-#   atom1 / atom2 の switch_models.sh と同じ役割を、docker compose を使わず
+#   urd / atom2 の switch_models.sh と同じ役割を、docker compose を使わず
 #   既存の汎用ランチャー model-ctl.sh 1 本で担う。
 #
 # 重要: model-ctl.sh 本体は一切変更しない。source 後に _mc_ask / _mc_mode_download を

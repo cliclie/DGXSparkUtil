@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DGX Spark Monitor</title>
+<title>Urd Monitor</title>
 <link rel="icon" href="static/meter-dgx.ico">
 <script src="static/chart.umd.js"></script>
 <style>
@@ -149,8 +149,8 @@ section > h2 {
   padding: 8px 10px 6px;
   text-align: center;
 }
-/* GPU サーマルガード発動中: 監視対象 (atom2/R9700=GPU温度、atom1/GB10=CPU温度・GPU温度の
-   うち制限値に引っかかった方) と制限対象 (atom2=GPU電力、atom1=GPUクロック) のカード枠線を
+/* GPU サーマルガード発動中: 監視対象 (atom2/R9700=GPU温度、urd/GB10=CPU温度・GPU温度の
+   うち制限値に引っかかった方) と制限対象 (atom2=GPU電力、urd=GPUクロック) のカード枠線を
    着色する。復帰 (上限=最大 / クロック解除) でクラスが外れ var(--border) の灰色に戻る。
    太さは変えない (他カードとの高さを揃えたまま色だけで判別させる) */
 .gauge.thr-high { border-color: var(--thr-yellow); }
@@ -330,7 +330,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .model-item.switching .meta { color: var(--red); }
 /* 重み未導入 (modelctl / WSL2): モデル名を灰色にして導入済みと区別する。
    選択・切替は不可 (makeModelItem / updateSwitchButtons で制御)。
-   compose 環境 (atom1 / atom2) は containers に ready を出さないため
+   compose 環境 (urd / atom2) は containers に ready を出さないため
    このクラスは付与されず、表示は従来どおり。 */
 .model-item.not-ready { cursor: default; }
 .model-item:disabled { opacity: 1; cursor: default; } /* 灰色は .not-ready .name が担う。button:disabled の .5 は二重に暗い */
@@ -462,7 +462,7 @@ table.params td input[readonly] { color: var(--muted); }
 </head>
 <body>
 <header>
-  <h1 id="hdr-title">DGX Spark</h1>
+  <h1 id="hdr-title">Urd</h1>
   <span id="pstate"></span>
   <span id="thermal"></span>
   <!-- タブ (システム / モデル) はヘッダ行内。モデルタブの横にモデル選択と切替/停止ボタンを置く -->
@@ -626,7 +626,7 @@ const PAGE_ETAG = "__PAGE_ETAG__";
 // backend: compose=docker-compose + switch_models.sh / modelctl=WSL の model-ctl.sh
 // rag_enabled / params_editable: 各セクション・保存ボタンの表示可否
 let PLAT = {
-  platform: "dgx-spark", label: "DGX Spark", hostname: "",
+  platform: "dgx-spark", label: "Urd", hostname: "",
   memory_mode: "unified", net_max_mbps: 10000, exclusive_llm_rag: false,
   backend: "compose", rag_enabled: true, params_editable: true,
 };
@@ -2561,7 +2561,7 @@ function renderPstate(m) {
 // /api/thermal から「発動中か」を引く。発動中はヘッダにインジケータを出し、
 // 監視対象 (watchId) と制限対象 (limitId) のカード枠線を着色する。
 //   atom2 (mode=power / R9700): 監視 = GPU 温度のみ、制限 = GPU 電力
-//   atom1 (mode=clock  / GB10) : 監視 = CPU(acpitz)・GPU 温度の両方。thermal_guard.sh は
+//   urd (mode=clock  / GB10) : 監視 = CPU(acpitz)・GPU 温度の両方。thermal_guard.sh は
 //       max(acpitz, GPU) を見るので temp_c (=max) を生んだセンサーが制限値に引っかかった
 //       犯人 = その側のパネルだけ着色する (同値なら共有ダイの acpitz = CPU 側)。
 //       制限 = GPU クロック

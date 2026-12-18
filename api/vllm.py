@@ -1235,7 +1235,7 @@ def _tabbyapi_metrics(
 ) -> dict:
     """TabbyAPI メトリクス: ログのリクエスト毎統計を解析する(/metrics なし)。
 
-    log_text 省略時は docker logs を読む(従来動作 = atom1 / atom2)。
+    log_text 省略時は docker logs を読む(従来動作 = urd / atom2)。
     WSL (modelctl) はコンテナを立てないため、呼び出し側がログファイル末尾を
     読み込んで log_text に渡す。headers は WSL で API キーが設定されている場合のみ
     渡す (/v1/model が 401 になると cache_size / max_batch_size が取れない)。
@@ -2512,7 +2512,7 @@ CLINE_MODEL_TABLE = {
     },
     # --- WhitebearATOM2 (R9700 / VRAM 32GB) 用 -----------------
     # atom2 の strata / qwen38radiance / qwen38sglangrocm / qwen38gguf は 2026-11-27 の
-    # モデル整理で compose から削除した。ただしこの 3 キーは他機（atom1 / WSL modelctl）の
+    # モデル整理で compose から削除した。ただしこの 3 キーは他機（urd / WSL modelctl）の
     # 同名プロファイル用に残っているため、共有の静的フォールバック表からは外さない
     # （qwen38gguf は 2026-11-27 の a3573b4 で他機からも削除済み）。
     "strata": {
@@ -2561,7 +2561,7 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 0,
         "temperature": 0.0,
     },
-    # --- Clef-Flash の **compose 版**（clefflash・本機 atom1 / 2026-12-10 追加）-----------
+    # --- Clef-Flash の **compose 版**（clefflash・本機 urd / 2026-12-10 追加）-----------
     # 上の "clef" は **WSL / llama.cpp 版の旧プロファイル名**で、本機の compose プロファイル名は
     # "clefflash"。キーが一致しないと (a) この表の値が一切効かず (b) `profile == "clef"` の
     # 判定も外れるため、実測（2026-12-10）では clefflash が
@@ -2583,7 +2583,7 @@ CLINE_MODEL_TABLE = {
     # WSL modelctl は Qwen3-VL-8B-Instruct **UD-Q4_K_XL**（エンジン実体は clef と同一の
     # llama.cpp b12180 CUDA ビルドを共用し、port だけ 8095 で独立（VRAM 排他）/
     # served-model-name は qwen3-vl-8b = atom2 の qwen3-vl-8b-fp8 とは意図的に別名を許容）。
-    # 本機 atom1 の compose は **Qwen3-VL-8B-Instruct-FP8**（NVIDIA vLLM コンテナ
+    # 本機 urd の compose は **Qwen3-VL-8B-Instruct-FP8**（NVIDIA vLLM コンテナ
     # nvcr.io/nvidia/vllm:26.10-py3・port 8013 / served-model-name は qwen3-vl-8b-fp8）。
     # **両者の推奨値が一致するため 1 エントリにする**（dict キーの重複は片方が黙って
     # 上書きされるため分けない）。

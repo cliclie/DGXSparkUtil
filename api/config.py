@@ -41,7 +41,7 @@ def _has_amdgpu() -> bool:
 
 
 def _is_wsl() -> bool:
-    """WSL2 実行中か (/proc/version に microsoft)。atom1 / atom2 は物理マシンなので常に偽。"""
+    """WSL2 実行中か (/proc/version に microsoft)。urd / atom2 は物理マシンなので常に偽。"""
     try:
         v = Path("/proc/version").read_text().lower()
     except OSError:
@@ -52,7 +52,7 @@ def _is_wsl() -> bool:
 # ---------------------------------------------------------------- verdandi (実機)
 # RTX 5090 を Whitebear2026 (WSL) から本機へ物理移設したため、nvidia-smi が存在する
 # 環境が 2 つになった。dgx-spark に落ちると以下が全て誤る (2026-12-16 実測):
-#   - label が "DGX Spark" になる
+#   - label が "Urd" になる
 #   - memory_mode=unified → /api/metrics の vram_total_mib / vram_used_mib が null
 #   - backend=compose → docker を見てモデル一覧が空 (本機は model-ctl.sh 運用)
 #   - rag_enabled=true → 本機に RAG 環境が無いのにセクションが出る
@@ -96,7 +96,7 @@ PLATFORM = _detect_platform()
 
 PLATFORMS: dict[str, dict] = {
     "dgx-spark": {
-        "label": "DGX Spark",
+        "label": "Urd",
         "compose_dir": "/home/cliclie/llm/compose",
         "rag_dir": "/home/cliclie/llm/compose/sociax-rag",
         "gpu_backend": "nvidia",
@@ -206,7 +206,7 @@ NET_MAX_MBPS: int = _cfg("net_max_mbps", 10000)
 # (このファイルの「追加専用・既存環境の解決値は同一」方針)。
 DISK_MAX_MBPS: int | None = _cfg("disk_max_mbps", None)
 EXCLUSIVE_LLM_RAG: bool = bool(_cfg("exclusive_llm_rag", False))
-LABEL: str = _cfg("label", "DGX Spark")
+LABEL: str = _cfg("label", "Urd")
 
 # モデル管理バックエンド: "compose" (dgx-spark / atom2 の既定・従来動作)
 #                      | "modelctl" (WSL: model-ctl.sh を source して切替)

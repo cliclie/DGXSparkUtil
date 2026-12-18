@@ -44,7 +44,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [GB10 サーマルガード: 温度連動の GPU クロック制御 (2026-10-16)](#gb10-サーマルガード-温度連動の-gpu-クロック制御-2026-10-16)
 - [GB10 サーマルガード: 対象をコンテナ名リスト化し Ornith 122B を追加（2026-10-28）](#gb10-サーマルガード-対象をコンテナ名リスト化し-ornith-122b-を追加2026-10-28)
 - [atom2 サーマルガード: 温度連動の GPU 電力上限制御 (2026-10-17)](#atom2-サーマルガード-温度連動の-gpu-電力上限制御-2026-10-17)
-- [atom1 フロントのサーマルガード表示: 監視対象を CPU/GPU 温度の 2 枚に (2026-10-17)](#atom1-フロントのサーマルガード表示-監視対象を-cpugpu-温度の-2-枚に-2026-10-17)
+- [urd フロントのサーマルガード表示: 監視対象を CPU/GPU 温度の 2 枚に (2026-10-17)](#urd-フロントのサーマルガード表示-監視対象を-cpugpu-温度の-2-枚に-2026-10-17)
 - [一段目メーターの Chart.js 移植（2026-10-20・canvas 直描画の撤去）](#一段目メーターの-chartjs-移植2026-10-20canvas-直描画の撤去)
 - [WSL2 モデル切替バックエンド modelctl (2026-10-21)](#wsl2-モデル切替バックエンド-modelctl-2026-10-21)
 - [api venv のセキュリティ/保守更新と依存ピン留め（2026-10-23）](#api-venv-のセキュリティ保守更新と依存ピン留め2026-10-23)
@@ -64,21 +64,21 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [GPU クロック ゲージのサブ行を「最大 <HW 上限> MHz」にする（2026-10-30 / 本機依頼）](#gpu-クロック-ゲージのサブ行を最大-hw-上限-mhzにする2026-10-30--本機依頼)
 - [vLLM 状態表示「稼働中（推論中）」を「推論中」(緑) に（2026-10-30 / 本機依頼）](#vllm-状態表示稼働中推論中を推論中緑-に2026-10-30--本機依頼)
 - [SGLang → TabbyAPI 切替で prefill/decode が消えた（エンジン種別キャッシュの last 残留）（2026-11-01 / 本機調査）](#sglang--tabbyapi-切替で-prefilldecode-が消えたエンジン種別キャッシュの-last-残留2026-11-01--本機調査)
-- [CPU 群と GPU 群を分けた段に改訂（2026-11-01 / 本機 = WhitebearATOM1 のみ）](#cpu-群と-gpu-群を分けた段に改訂2026-11-01--本機--whitebearatom1-のみ)
+- [CPU 群と GPU 群を分けた段に改訂（2026-11-01 / 本機 = Urd のみ）](#cpu-群と-gpu-群を分けた段に改訂2026-11-01--本機--urd-のみ)
 - [ヘッダプルダウンのフォールバック選択とキャッシュ自動更新（2026-11-03 / 本機 = WhitebearATOM2）](#ヘッダプルダウンのフォールバック選択とキャッシュ自動更新2026-11-03--本機--whitebearatom2)
-- [サーマルガード表示の短縮: インジケータ短記法とGPUクロックタイル最下行の取得値固定 (2026-11-06 / 本機 = WhitebearATOM1)](#サーマルガード表示の短縮-インジケータ短記法とgpuクロックタイル最下行の取得値固定-2026-11-06--本機--whitebearatom1)
+- [サーマルガード表示の短縮: インジケータ短記法とGPUクロックタイル最下行の取得値固定 (2026-11-06 / 本機 = Urd)](#サーマルガード表示の短縮-インジケータ短記法とgpuクロックタイル最下行の取得値固定-2026-11-06--本機--urd)
 - [api venv の保守更新と hf-venv の 2.x 化 (2026-11-07 / 本機 = WhitebearATOM2)](#api-venv-の保守更新と-hf-venv-の-2x-化-2026-11-07--本機--whitebearatom2)
 - [hipfire (hipfire・atom2) の Cline 設定値と prefill/decode 表示（2026-11-07 / 本機 = WhitebearATOM2）](#hipfire-hipfireatom2-の-cline-設定値と-prefilldecode-表示2026-11-07--本機--whitebearatom2)
-- [Qwen3-Coder-Next と Ripple-65B Preview の追加 (6 プロファイル) への追従 (2026-11-09 / 本機 = WhitebearATOM1)](#qwen3-coder-next-と-ripple-65b-preview-の追加-6-プロファイル-への追従-2026-11-09--本機--whitebearatom1)
-- [GPU クロックの 100% 基準: ゲージは最下行と一致・線グラフは記録上の最大値に (2026-11-09 / 本機 = WhitebearATOM1)](#gpu-クロックの-100-基準-ゲージは最下行と一致・線グラフは記録上の最大値に-2026-11-09--本機--whitebearatom1)
-- [線グラフのツールチップをラベルに書かれた単位の値に (2026-11-09 / 本機 = WhitebearATOM1)](#線グラフのツールチップをラベルに書かれた単位の値に-2026-11-09--本機--whitebearatom1)
-- [線グラフの GPU クロック 100% 基準を HW 上限 (clocks.max.sm) に統一 (2026-11-09 / 本機 = WhitebearATOM1)](#線グラフの-gpu-クロック-100-基準を-hw-上限-clocksmaxsm-に統一-2026-11-09--本機--whitebearatom1)
+- [Qwen3-Coder-Next と Ripple-65B Preview の追加 (6 プロファイル) への追従 (2026-11-09 / 本機 = Urd)](#qwen3-coder-next-と-ripple-65b-preview-の追加-6-プロファイル-への追従-2026-11-09--本機--urd)
+- [GPU クロックの 100% 基準: ゲージは最下行と一致・線グラフは記録上の最大値に (2026-11-09 / 本機 = Urd)](#gpu-クロックの-100-基準-ゲージは最下行と一致・線グラフは記録上の最大値に-2026-11-09--本機--urd)
+- [線グラフのツールチップをラベルに書かれた単位の値に (2026-11-09 / 本機 = Urd)](#線グラフのツールチップをラベルに書かれた単位の値に-2026-11-09--本機--urd)
+- [線グラフの GPU クロック 100% 基準を HW 上限 (clocks.max.sm) に統一 (2026-11-09 / 本機 = Urd)](#線グラフの-gpu-クロック-100-基準を-hw-上限-clocksmaxsm-に統一-2026-11-09--本機--urd)
 - [dgx-spark-api 再起動の stop 停滞対策: TimeoutStopSec と switch_models.sh の cleanup ハング (2026-11-09 / 本機 = WhitebearATOM2)](#dgx-spark-api-再起動の-stop-停滞対策-timeoutstopsec-と-switch_modelssh-cleanup-ハング-2026-11-09--本機--whitebearatom2)
 - [WSL の CPU 温度を Windows ホストの LibreHardwareMonitor から取得 (2026-11-11 / 本機 = Whitebear2026-WSL)](#wsl-の-cpu-温度を-windows-ホストの-librehardwaremonitor-から取得-2026-11-11--本機--whitebear2026-wsl)
 - [atom2 サーマルガードの段発振を解除側ヒステリシスで停止 (2026-11-12 / 本機 = WhitebearATOM2)](#atom2-サーマルガードの段発振を解除側ヒステリシスで停止-2026-11-12--本機--whitebearatom2)
 - [Maya (maya・WSL2) の prefill/decode 表示: エンジン種別表と /metrics (JSON・Bearer 必須) の追従 (2026-11-12 / 本機 = Whitebear2026-WSL)](#maya-mayawsl2-の-prefilldecode-表示-エンジン種別表と-metrics-jsonbearer-必須-の追従-2026-11-12--本機--whitebear2026-wsl)
 - [thermal-guard: WSL2 の nvidia-smi が返す小数温度で Illegal number (2026-11-12 / 本機 = Whitebear2026-WSL)](#thermal-guard-wsl2-の-nvidia-smi-が返す小数温度で-illegal-number-2026-11-12--本機--whitebear2026-wsl)
-- [2026-11-12 更新の atom1 反映: int_c は GB10 で恒等・api 側の追加は wsl / maya 専用 (2026-11-12 / 本機 = WhitebearATOM1)](#2026-11-12-更新の-atom1-反映-int_c-は-gb10-で恒等api-側の追加は-wsl--maya-専用-2026-11-12--本機--whitebearatom1)
+- [2026-11-12 更新の urd 反映: int_c は GB10 で恒等・api 側の追加は wsl / maya 専用 (2026-11-12 / 本機 = Urd)](#2026-11-12-更新の-urd-反映-int_c-は-gb10-で恒等api-側の追加は-wsl--maya-専用-2026-11-12--本機--urd)
 - [2026-11-12 更新の atom2 反映: int_c は power モードで未到達・maya / LHM 系は wsl 専用 (2026-11-12 / 本機 = WhitebearATOM2)](#2026-11-12-更新の-atom2-反映-int_c-は-power-モードで未到達・maya--lhm-系は-wsl-専用-2026-11-12--本機--whitebearatom2)
 - [フロントを Modern Web Guidance 準拠にモダナイズ (2026-11-16 / 本機 = Whitebear2026-WSL)](#フロントを-modern-web-guidance-準拠にモダナイズ-2026-11-16--本機--whitebear2026-wsl)
 - [Strata strataI2 (Inkling-2-Mini SQ-20) 反映と Strata-8080 の LAN 公開 (2026-11-23)](#strata-stratai2-inkling-2-mini-sq-20-反映と-strata-8080-の-lan-公開-2026-11-23)
@@ -86,31 +86,31 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [Clef-Flash (clef・atom2) の Cline 設定値と decision-only 表示（2026-11-21 / 本機 = WhitebearATOM2）](#clef-flash-clefatom2-の-cline-設定値と-decision-only-表示2026-11-21--本機--whitebearatom2)
 - [Clef-Flash の WSL 追加 (clef・modelctl) への追従（2026-11-22 / 本機 = Whitebear2026 WSL2）](#clef-flash-の-wsl-追加-clefmodelctl-への追従2026-11-22--本機--whitebear2026-wsl2)
 - [モデルタブの Cline設定値コピーが inert で無音失敗 (2026-11-23 / 本機 = WhitebearATOM2)](#モデルタブの-cline設定値コピーが-inert-で無音失敗-2026-11-23--本機--whitebearatom2)
-- [prefill 速度が「完了バースト ÷ ポーリング間隔」で過大表示 (2026-11-25 / 本機 = WhitebearATOM1)](#prefill-速度が完了バースト--ポーリング間隔で過大表示-2026-11-25--本機--whitebearatom1)
-- [Hibana (flashnexthibana / port 8033) の prefill/decode: 秒カウンタが皆無な場合の組み立て (2026-11-25 / 本機 = WhitebearATOM1)](#hibana-flashnexthibana--port-8033--の-prefilldecode-秒カウンタが皆無な場合の組み立て-2026-11-25--本機--whitebearatom1)
-- [atom1 / atom2 / WSL の三構成共有と modelctl の適用範囲 (2026-11-25 / 本機 = WhitebearATOM1)](#atom1--atom2--wsl-の三構成共有と-modelctl-の適用範囲-2026-11-25--本機--whitebearatom1)
+- [prefill 速度が「完了バースト ÷ ポーリング間隔」で過大表示 (2026-11-25 / 本機 = Urd)](#prefill-速度が完了バースト--ポーリング間隔で過大表示-2026-11-25--本機--urd)
+- [Hibana (flashnexthibana / port 8033) の prefill/decode: 秒カウンタが皆無な場合の組み立て (2026-11-25 / 本機 = Urd)](#hibana-flashnexthibana--port-8033--の-prefilldecode-秒カウンタが皆無な場合の組み立て-2026-11-25--本機--urd)
+- [urd / atom2 / WSL の三構成共有と modelctl の適用範囲 (2026-11-25 / 本機 = Urd)](#urd--atom2--wsl-の三構成共有と-modelctl-の適用範囲-2026-11-25--本機--urd)
 - [2026-11-25 更新の atom2 反映: prefill/decode「割る量を dt にしない」方式と hipfire 検証で一致 (2026-11-25 / 本機 = WhitebearATOM2)](#2026-11-25-更新の-atom2-反映-prefilldecode割る量を-dt-にしない方式と-hipfire-検証で一致-2026-11-25--本機--whitebearatom2)
-- [flashnexthibana の最大出力トークン: 出力単独の上限は無く 262,144 − prompt (2026-11-25 / 本機 = WhitebearATOM1)](#flashnexthibana-の最大出力トークン-出力単独の上限は無く-262144--prompt-2026-11-25--本機--whitebearatom1)
+- [flashnexthibana の最大出力トークン: 出力単独の上限は無く 262,144 − prompt (2026-11-25 / 本機 = Urd)](#flashnexthibana-の最大出力トークン-出力単独の上限は無く-262144--prompt-2026-11-25--本機--urd)
 - [2026-11-25 更新の WSL 反映: prefill/decode 正確性向上を本機 Whitebear2026-WSL へ反映（strataq3 稼働中）](#2026-11-25-更新の-wsl-反映-prefilldecode-正確性向上を本機-whitebear2026-wsl-へ反映strataq3-稼働中)
-- [Qwen3.8-27B hermes (qwen38hermes / port 8035) 反映と llama.cpp `--metrics` の prefill/decode (2026-11-26 / 本機 = WhitebearATOM1)](#qwen38-27b-hermes-qwen38hermes--port-8035--反映と-llama-cpp---metrics--の-prefilldecode-2026-11-26--本機--whitebearatom1)
+- [Qwen3.8-27B hermes (qwen38hermes / port 8035) 反映と llama.cpp `--metrics` の prefill/decode (2026-11-26 / 本機 = Urd)](#qwen38-27b-hermes-qwen38hermes--port-8035--反映と-llama-cpp---metrics--の-prefilldecode-2026-11-26--本機--urd)
 - [実装メモ(2026-11-27)](#実装メモ2026-11-27)
 - [2026-11-27 更新の WSL 反映: 3 環境収束（swift40 / strataQ3 / clef）に合わせた modelctl 経路の縮退](#2026-11-27-更新の-wsl-反映-3-環境収束swift40--strataq3--clefに合わせた-modelctl-経路の縮退)
 - [2026-11-28 更新の WSL 反映: basalt 2 モード（basaltfn 8093 / basalt27b 8094）追加](#2026-11-28-更新の-wsl-反映-basalt-2-モードbasaltfn-8093--basalt27b-8094追加本機--whitebear2026-wsl)
-- [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)
-- [Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = WhitebearATOM1)](#qwen4-35b-a3b-qwen4exl3_5p13--port-8037-反映とサーマルガードのコンテナ名-2026-12-05--本機--whitebearatom1)
+- [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = Urd)](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--urd)
+- [Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = Urd)](#qwen4-35b-a3b-qwen4exl3_5p13--port-8037-反映とサーマルガードのコンテナ名-2026-12-05--本機--urd)
 - [basalt の prefill がキャッシュ命中率ぶん過大表示 (2026-12-05 / 本機 = Whitebear2026-WSL)](#basalt-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-05--本機--whitebear2026-wsl)
 - [2026-12-06 更新の WSL 反映: qwen3vl（Qwen3-VL-8B・画像識別 / port 8095）追加](#2026-12-06-更新の-wsl-反映-qwen3vlqwen3-vl-8b画像識別--port-8095追加本機--whitebear2026-wsl)
 - [2026-12-07 更新の WSL 反映: basaltQ4（Qwen4-35B-A3B / port 8096・ctx 1M）追加と basalt メトリクスの順序修正](#2026-12-07-更新の-wsl-反映-basaltq4qwen4-35b-a3b--port-8096ctx-1m追加と-basalt-メトリクスの順序修正本機--whitebear2026-wsl)
 - [2026-12-08 更新の WSL 反映: basaltQ4ML（Qwen4 Multilingual-Fix 焼き込み pack・port 8096 を共有）追加](#2026-12-08-更新の-wsl-反映-basaltq4mlqwen4-multilingual-fix-焼き込み-pack・port-8096-を共有追加本機--whitebear2026-wsl)
-- [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--whitebearatom1)
+- [clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = Urd)](#clef-flash-と-qwen3-vl-8b-の-2-モデル併走反映-2026-12-10--本機--urd)
 - [2026-12-14 更新の WSL 反映: basaltQ4 の重みを自建 `Qwen4-35B-A3B-ja-clean` NVFP4 pack へ差し替え](#2026-12-14-更新の-wsl-反映-basaltq4-の重みを自建-qwen4-35b-a3b-ja-clean-nvfp4-pack-へ差し替え本機--whitebear2026-wsl)
 - [2026-12-18 更新の basalt 反映: basaltQ4Teg（Qwen4-35B-A3B Tegiwa-JA uncensored NVFP4・無検閲・port 8096 を共有）追加（本機 = Verdandi）](#2026-12-18-更新の-basalt-反映-basaltq4tegqwen4-35b-a3b-tegiwa-ja-uncensored-nvfp4・無検閲・port-8096-を共有追加本機--verdandi)
 - [2026-12-19 Basalt 0.9.0 / Mistral 5 Nano Preview追加（Verdandi実機）](#2026-12-19-basalt-090--mistral-5-nano-preview追加verdandi実機)
 - [実装メモ(2026-12-11)](#実装メモ2026-12-11)
-- [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--whitebearatom1)
-- [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--whitebearatom1)
+- [Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = Urd)](#infernix-gb10-フォーク統合-qwen38flashnextinfernix8038-追加と-infernix-エンジン分岐の反映-2026-12-11--本機--urd)
+- [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = Urd)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--urd)
 - [verdandi 実機プラットフォーム追加 (2026-12-16 / 本機 = Verdandi)](#verdandi-実機プラットフォーム追加-2026-12-16--本機--verdandi)
-- [Mistral 5 Nano（mistral5nano / 8039）追加の反映 (2026-12-19 / 本機 = WhitebearATOM1)](#mistral-5-nanomistral5nano--8039追加の反映-2026-12-19--本機--whitebearatom1)
+- [Mistral 5 Nano（mistral5nano / 8039）追加の反映 (2026-12-19 / 本機 = Urd)](#mistral-5-nanomistral5nano--8039追加の反映-2026-12-19--本機--urd)
 
 
 
@@ -279,7 +279,7 @@ Chart.js doughnut での再現方式(実装メモ(2026-10-20)):
 - **GPU サーマルガード発動中**は、監視対象と制限対象のカード枠線を暗め黄 / 暗め赤に着色する。
   対象パネルはプラットフォームで異なる(2026-10-17):
   - atom2 (R9700 / power モード): 監視「GPU 温度」+ 制限「GPU 電力」(250W=黄 / 210W=赤)
-  - atom1 (GB10 / clock モード): 監視「CPU 温度」または「GPU 温度」のうち**制限値に
+  - urd (GB10 / clock モード): 監視「CPU 温度」または「GPU 温度」のうち**制限値に
     引っかかった方**(`temp_c` は `max(acpitz, GPU)` なので、その max を生んだセンサー)+
     制限「GPU クロック」(1665MHz=黄 / 1000MHz=赤)。ヘッダのインジケータは
     `GPUクロック制限中(GPU 84℃超過)` の短記法 (温度は現在値ではなく超過した閾値)
@@ -346,12 +346,12 @@ docker で作動中の vLLM の状態を常時表示するセクション(「目
 RAG 環境(embedding vLLM)の状態を常時表示し、起動/停止を操作できるセクション。
 対象ディレクトリはプラットフォーム別(dgx-spark `/home/cliclie/llm/compose/sociax-rag/`、
 atom2 `/home/cliclie/RAG/compose/`、`api/config.py` 参照)。atom2 では VRAM のため
-LLM と RAG embedding が排他(実装メモ 2026-10-03 参照)。**dgx-spark(atom1)も LLM と RAG は
+LLM と RAG embedding が排他(実装メモ 2026-10-03 参照)。**dgx-spark(urd)も LLM と RAG は
 排他運用**で、embedding vLLM は約 20 GiB を使うため生成モデルと同じ窓では起動しない
 (既定は RAG 停止。動かすときは生成モデルを止める)。
 2026-10-31 の構成変更で Qdrant は SociaX 側(sociax.local)のコンテナへ移行済みであり、
 本セクションは embedding のみを監視・操作する。
-（2026-11-25 実測: atom1 の `sociax-rag-embedding-1` は停止中、`sociax-rag-qdrant-1` は
+（2026-11-25 実測: urd の `sociax-rag-embedding-1` は停止中、`sociax-rag-qdrant-1` は
 Qdrant 移行前に残った旧構成のコンテナで、こちらも停止中）
 
 - 表示内容:
@@ -523,7 +523,7 @@ GPU は **NVIDIA GB10** であり、CPU(Grace)とGPU(Blackwell)が **128GB の�
 
 | backend | 対象 | プロファイル表の源 | 切替の実行体 |
 |---|---|---|---|
-| `compose` (既定) | dgx-spark (atom1) / atom2 | `docker-compose.yml` を動的パース | `switch_models.sh <profile>` |
+| `compose` (既定) | dgx-spark (urd) / atom2 | `docker-compose.yml` を動的パース | `switch_models.sh <profile>` |
 | `modelctl` | WSL2 (Whitebear2026) | `model-ctl.sh` のモード一覧 (ブリッジ経由) | `model-ctl.sh` の `_mc_launch <mode>` |
 
 - API の待ち受けポートはホストごとに `install_service.env` で決める
@@ -769,13 +769,13 @@ bash /home/cliclie/DGXSparkUtil/api/restart_service.sh   # 再起動 + 応答待
   DGXUTIL_THERMAL=0    # WSL のみ有効。0/未指定 = 載せない (既定)、1 = 監視専らで載せる
   ```
   → 以後は素の `sudo bash .../install_service.sh` で 8090 が入る。
-  ファイルが存在しない環境 (atom1 / atom2) は `PORT=8080` / `KILL_MODE=control-group`
+  ファイルが存在しない環境 (urd / atom2) は `PORT=8080` / `KILL_MODE=control-group`
   / `LimitNOFILE` 行なし (systemd 既定 1024) の従来動作のまま
 - **`KILL_MODE`**: unit の `KillMode`。既定 `control-group` のままだと、モデルサーバーを
   このサービスの cgroup 内で起動する `modelctl` (WSL) では
   `systemctl restart dgx-spark-api` が稼働中モデルまで SIGKILL する
   (`start_new_session` でセッションは切れるが cgroup は切れない)。WSL は `process` を使う。
-  atom1 / atom2 のモデルは docker コンテナ (dockerd の cgroup) なので影響なし
+  urd / atom2 のモデルは docker コンテナ (dockerd の cgroup) なので影響なし
   - 実測: `LimitNOFILE` 適用後のユーザーサービスで `systemctl --user restart` →
     API は 200、稼働中 TabbyAPI (`:5001/health`) も 200 のまま生存を確認
 - **`LIMIT_NOFILE` (WSL2 で必須)**: systemd サービスの既定 `LimitNOFILE=1024` では、
@@ -1088,7 +1088,7 @@ cd /home/cliclie/DGXSparkUtil/api
     としていたが、ログの `prompt_time` は **キャッシュ命中を除いた new 分**の実測秒数なので、
     総トークンを分子にすると命中率ぶん過大になる。**2026-12-02 に実計算トークン基準へ修正**
     （行末括弧の `(N T/s)` を優先、無い形式は `new ÷ prompt_time`）。
-    → [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)
+    → [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--urd)
     出力スループット: 直近完了の `gen T/s`（変更なし）。
   - スループットは既存の held ロジックに準拠: 直近ポーリングで新規完了(req_id 増加)があれば
     `held=false`(白)、なければ前回値を `held=true`(灰)で維持。req_id は単調増加のため
@@ -1112,7 +1112,7 @@ cd /home/cliclie/DGXSparkUtil/api
   - 静的テーブルの Max Output Tokens(8192/32768)・温度(0.6)・Context 最大はモデル知識に基づく
     仮定値。`CLINE_MODEL_TABLE` で修正可能。
   - 検証: 稼働中モデル(qwen38flashnextexl3/TabbyAPI)で `get_cline_config()` が正しい値を
-    返すことを確認済み(Base URL `http://WhitebearATOM1.local:8009/v1/`・ModelID
+    返すことを確認済み(Base URL `http://urd.local:8009/v1/`・ModelID
     `qwen3.8_flashnext_exl3_2p05bpw`・画像対応 true・Context 524288)。
 
 ## 実装メモ(2026-09-17)
@@ -1297,7 +1297,7 @@ cd /home/cliclie/DGXSparkUtil/api
   `*_max_mhz` / `*_crit_c`) へ自動補正。ネットワーク上限は 1Gbps/10Gbps 切替
   (2026-10-06 にプラットフォーム既定値 → 実測リンク速度へ変更)。
   バックエンド未提供の項目 (`undefined`) はゲージ自体を非表示。
-  ヘッダータイトルは dgx-spark が「DGX Spark Monitor」、atom2 が `<hostname> Monitor`。
+  ヘッダータイトルは dgx-spark が「Urd Monitor」、atom2 が `<hostname> Monitor`。
 - **LLM ⇔ RAG 排他 (atom2)**:
   - `rag.py` の起動は `switch_models.sh rag`(稼働中 LLM を停止して embedding 起動、
     API 応答まで待機) → 続けて `docker compose up -d`(Qdrant 補完起動) を 1 ジョブとして実行。
@@ -1364,7 +1364,7 @@ cd /home/cliclie/DGXSparkUtil/api
 
 ## 実装メモ(2026-10-04)
 
-- **atom2 側改修の atom1 (WhitebearATOM1 / DGX Spark) への反映**: 親リポジトリの更新
+- **atom2 側改修の urd (Urd / DGX Spark) への反映**: 親リポジトリの更新
   (0c77106 → aeb60f0、3 コミット: llama.cpp メトリクス対応 / RAG ジョブ完了モーダル修正 /
   README 整備) を pull し、`dgx-spark-api` を再起動して反映した。
   - 再起動方法: sudo が利用できないため旧 uvicorn プロセスを kill し、systemd の
@@ -1372,7 +1372,7 @@ cd /home/cliclie/DGXSparkUtil/api
   - 検証: `/api/vllm/status` (稼働中モデル qwen38flashnextexl3_3p05・メトリクス正常返却)、
     `/api/rag/status`、`/api/metrics` とも 200 OK。venv の python で llama.cpp 対応新関数
     (`_is_llamacpp` / `_llamacpp_slots_kv` / `_llamacpp_metrics`) の import を確認。
-  - atom1 への影響: llama.cpp プロファイル `muse` (llama-muse-glimmer) の compose
+  - urd への影響: llama.cpp プロファイル `muse` (llama-muse-glimmer) の compose
     (/home/cliclie/llm/compose、リポジトリ外) は `--metrics` フラグ未有効のため、稼働時は
     `_is_llamacpp()` 分岐で `/slots` のみから基本状態 (KV キャッシュ使用率) を取得する。
     全メトリクス表示には command に `--metrics` を追加してコンテナ再作成が必要。
@@ -1494,7 +1494,7 @@ qwen3.8-27b:gguf:q6 (magn) を追加後、vLLM/モデル段の表示に不整合
 - **実行/待機 ～ 出力スループット**: Magnitude に `/metrics` は無い。`api/vllm.py` の `_magn_metrics()` が
   GPU 負荷 (`metrics._read_gpu()` の `gpu_load_pct` が閾値 10% 超) から実行中 (1/0) を推定し、待機は単一要求で 0。
   KVCache/E2E/TTFT は取得源なし (None → フロント "-" 表示)。スループットはカウンタ/ゲージが無いため
-  **held ロジック (`_apply_tps`) で前回値を維持** (atom1 と同じ挙動)。新規計測は None。
+  **held ロジック (`_apply_tps`) で前回値を維持** (urd と同じ挙動)。新規計測は None。
 - 検証 (2026-10-06): `GET /api/vllm/status` で active=magn (uptime_str=00:2x:xx、running=1/0 が推論中の
   GPU 負荷 80-100% で 1、logs 30 件)。`GET /api/vllm/log?profile=magn` が journal 行を返すことを確認。
   フロントは `<script>` 全 7 ブロックを gjs (SpiderMonkey) で構文チェック OK。api service 再起動後 active。
@@ -1552,7 +1552,7 @@ first_token_ms/completed_at/model`) に保存されていることを発見し�
   - 出力スループット = output / (generation_ms/1000)
   - KVCache 使用率 = (input + output) / context_length * 100 (context_length は API から)
   - 実行中 = GPU 負荷 (gpu_load_pct > 10%)、待機 = 0 (単一要求)
-  - 新規完了 (`completed_at` 変化) が無ければ `*_tps_held=True` → フロント灰色 (atom1 と同じ保持挙動)
+  - 新規完了 (`completed_at` 変化) が無ければ `*_tps_held=True` → フロント灰色 (urd と同じ保持挙動)
 - 検証 (2026-10-06): 稼働モデル=magn で `GET /api/vllm/status` が kv/e2e/ttft/tps_in/tps_out を返す
   (例: prompt 9425+output 1871 で kv 4.31%・e2e 56.2s・ttft 2.05s・入力 4608 tok/s・出力 34.5 tok/s)。
   新規完了時に値が更新され held が切り替わることを確認。api service 再起動後 active、server.log にエラーなし。
@@ -1626,7 +1626,7 @@ first_token_ms/completed_at/model`) に保存されていることを発見し�
   実測: decode 47.71 T/s(ウォーム)・prefill 1,032〜1,076 T/s(短文)・MTP 受入 57.7%・coding 8/8。
 - **検証 (2026-10-07)**: 稼働モデル `qwen38flashnextexl3_4p05` で `sudo systemctl restart dgx-spark-api` を
   実行し、API 実測で以下を確認。
-  - `GET /api/vllm/cline` → `base_url=http://WhitebearATOM1.local:8016/v1/`・
+  - `GET /api/vllm/cline` → `base_url=http://urd.local:8016/v1/`・
     `model_id=qwen3.8_flashnext_exl3_4p05bpw`・`supports_images=true`・
     `context_recommended=1048576`・`context_max=1048576`・`max_output_recommended=8192`・
     `max_output_max=32768`・`temperature=0.6`（再起動前は `supports_images=false`・
@@ -1820,7 +1820,7 @@ API 側 (`api/vllm.py`) だけ取り残されていた。
 > **clock(GB10 = GPU クロック) / power(R9700 = GPU 電力上限)** を自動判定する。
 > 本節の clock 経路のロジックは変更していない。R9700 側は次節「atom2 サーマルガード」参照。
 > `front/index.html` も両機同一で、**発動中に表示するパネルだけが異なる**
-> (atom1 は監視 CPU/GPU 温度・制限 GPU クロック。下記「フロント表示」参照)。
+> (urd は監視 CPU/GPU 温度・制限 GPU クロック。下記「フロント表示」参照)。
 
 ### 背景
 
@@ -1882,7 +1882,7 @@ thermal-guard.service (root)  ── 2 秒ループ ──> nvidia-smi -lgc / -r
 
 ### 3 段ヒステリシス
 
-> **2026-11-01 改訂**: 本機 (WhitebearATOM1) は `THERMAL_GROUPS=1` で **CPU 群と GPU 群を
+> **2026-11-01 改訂**: 本機 (Urd) は `THERMAL_GROUPS=1` で **CPU 群と GPU 群を
 > 分けた 2 系統の 3 段ヒステリシス**に切り替えた（末尾「CPU 群と GPU 群を分けた段に改訂
 > （2026-11-01）」節）。以下は**既定（groups 無効）の従来仕様**で、atom2 (power モード)
 > と WSL2 はこのまま。
@@ -1951,11 +1951,11 @@ run1 req=220000 -> prompt=223739 comp=80 elapsed=147.4s prefill=1517.9 tok/s
 
 `front/index.html` は両機で同一ファイル。2 秒ポーリングで `/api/thermal` を引き、発動中に
 着色するパネルは `thermalState()` が返す `watchId`(監視対象)と `limitId`(制限対象)が決め、
-**atom1 と atom2 で対象が違う**(要求仕様):
+**urd と atom2 で対象が違う**(要求仕様):
 
 | モード | 監視対象 `watchId` | 制限対象 `limitId` |
 |---|---|---|
-| atom1 = clock (GB10) | `acpitz_c >= gpu_c` → **CPU 温度**、それ以外 → **GPU 温度** | **GPU クロック** |
+| urd = clock (GB10) | `acpitz_c >= gpu_c` → **CPU 温度**、それ以外 → **GPU 温度** | **GPU クロック** |
 | atom2 = power (R9700) | **GPU 温度** | **GPU 電力** |
 
 - **ヘッダ (P-State の右) のインジケータ**: `クロック制限 1500MHz (CPU 90℃)` /
@@ -1970,7 +1970,7 @@ run1 req=220000 -> prompt=223739 comp=80 elapsed=147.4s prefill=1517.9 tok/s
 監視対象が 2 枚ある理由: GB10 は CPU/GPU 同一ダイ共有冷却で、`thermal_guard.sh` の clock
 ループが見るのは `max(acpitz, GPU温度)`。状態 JSON の `temp_c` はその max なので、
 `acpitz_c` と `gpu_c` を比較して**制限値に引っかかった側**を特定できる(同値は共有ダイ側の
-acpitz = CPU 温度パネル)。atom1 の「GPU 電力」パネルは監視・制限対象ではないので着色しない。
+acpitz = CPU 温度パネル)。urd の「GPU 電力」パネルは監視・制限対象ではないので着色しない。
 
 **実機で発動 JSON を採取して確認(2026-10-17)** — Nemotron 196K prefill 中の実データ
 `{"acpitz_c":75,"gpu_c":66,"locked_mhz":1665,"clock_mhz":1657,"lock_crit_mhz":1000,...}` を
@@ -2019,7 +2019,7 @@ journalctl -u thermal-guard.service -f   # 発動ログ
 | 1475 MHz(`-lgc 1500`) | 1517.9 T/s | 90℃ | 4 回 |
 | **1651 MHz(`-lgc 1665`)** | **1493.5 T/s** | 90℃ | 3 回 |
 
-**atom1 実機で再確認した(2026-10-17 08:50、196K 目標 = 実 199,210 tok、`prefill_load.py`)**:
+**urd 実機で再確認した(2026-10-17 08:50、196K 目標 = 実 199,210 tok、`prefill_load.py`)**:
 
 ```
 08:51:33  thermal-guard: 90C -> 1665MHz (acpitz=90C gpu=78C running=1)
@@ -2038,7 +2038,7 @@ run1 req=196000 -> prompt=199210 comp=80 elapsed=117.5s prefill=1695.8 tok/s
 - prefill **1695.8 T/s** は 1651 MHz 段の 2026-10-16 実測(1493.5 T/s)より **13% 速い**
 - **`acpitz_c > gpu_c` が 253 / 254 サンプル** — Nemotron prefill は CPU 側が 9〜12℃ 高い。
   発動時に枠線が染まるのはほぼ常に「CPU 温度」パネルで、GPU 温度パネルは灰色のまま
-  (フロントの atom1 向け分岐が効く実データ)
+  (フロントの urd 向け分岐が効く実データ)
 
 **速度の優位性はなかった(1.6% 遅い)。** 1651 MHz は 1475 より 11.5% 速いが発熱も速く、
 90℃ 到達が早まって発動状態の占比が増えるため相殺される。**90℃ 到達までの時間が支配的**
@@ -2153,7 +2153,7 @@ GB10 サーマルガード(前節)を WhitebearATOM2 (R9700) へ移植したも�
 `api/thermal_guard.sh` / `api/thermal-guard.service` を両機で共有**し、GPU の種類で
 制御手段だけを切り替える。
 
-| | atom1 (GB10) | atom2 (R9700) |
+| | urd (GB10) | atom2 (R9700) |
 |---|---|---|
 | モード | `clock` | `power` |
 | 書き込み先 | `nvidia-smi -lgc / -rgc` (GPU クロック) | sysfs `power1_cap` (GPU 電力上限) |
@@ -2268,19 +2268,19 @@ thermal-guard start: mode=power high=80 crit=90 caps=300/250/210W release=2s int
   "always_monitor":true,"high_c":80,"crit_c":90,"cap_high_w":250,"cap_crit_w":210,
   "cap_max_w":300,"release_secs":2,...}` を返す
 - `sh -n` / `bash -n` / `python -m py_compile` 通過。clock モード (`loop_clock`) は
-  前節のロジックそのまま (インデント変更のみ) で、atom1 側の挙動は不変
+  前節のロジックそのまま (インデント変更のみ) で、urd 側の挙動は不変
 
 
-## atom1 フロントのサーマルガード表示: 監視対象を CPU/GPU 温度の 2 枚に (2026-10-17)
+## urd フロントのサーマルガード表示: 監視対象を CPU/GPU 温度の 2 枚に (2026-10-17)
 
-atom2 側で実装されたフロントのサーマルガード表示(`c9125f1`)を atom1(WhitebearATOM1 /
+atom2 側で実装されたフロントのサーマルガード表示(`c9125f1`)を urd(Urd /
 GB10)へ pull して反映した。ただし**監視対象とガード制限対象が両機で違う**ため、
-着色・インジケータ対象のパネルを atom1 向けに変えた。
+着色・インジケータ対象のパネルを urd 向けに変えた。
 
 | | 監視対象(表示するパネル) | 制限対象 |
 |---|---|---|
 | atom2 (R9700 / power) | GPU 温度 | GPU 電力 |
-| atom1 (GB10 / clock) | **CPU 温度 と GPU 温度**(制限値に引っかかった方だけ) | **GPU クロック** |
+| urd (GB10 / clock) | **CPU 温度 と GPU 温度**(制限値に引っかかった方だけ) | **GPU クロック** |
 
 ### 実装
 
@@ -2301,7 +2301,7 @@ const cpuSide = a >= g;
 - ヘッダのインジケータも犯人側を明記: `クロック制限 1665MHz (CPU 92℃)` /
   `クロック制限 1000MHz (GPU 99℃)`。色段は従来と同一で `locked_mhz <= lock_crit_mhz`
   (1000MHz)= 暗め赤、それ以外の発動 = 暗め黄、`locked_mhz = 0`(解除)= 灰色
-- atom1 の「GPU 電力」パネルは監視・制限対象ではないので着色しない(atom2 では制限対象)
+- urd の「GPU 電力」パネルは監視・制限対象ではないので着色しない(atom2 では制限対象)
 - power 分岐にも `watchId: "g-gpu-temp"` を入れて**atom2 の表示は変更なし**
 
 ### 検証
@@ -2322,14 +2322,14 @@ const cpuSide = a >= g;
 
   どのケースも**着色は監視対象 1 枚 + 制限対象 1 枚の計 2 枚**で、他のカード
   (CPU 負荷 / GPU 電力 など)は灰色のまま
-- **atom1 実機**: `thermal-guard` と `dgx-spark-api` は `active`。
+- **urd 実機**: `thermal-guard` と `dgx-spark-api` は `active`。
   `curl -s localhost:8080/api/thermal` は
   `{"enabled":true,"temp_c":42,"acpitz_c":42,"gpu_c":41,"locked_mhz":0,"low_c":85,
   "lock_high_mhz":1665,"lock_crit_mhz":1000,...}`(`mode` キー無し = clock 経路)を返し、
   `curl -s localhost:8080/` の配信 HTML が作業ツリーと**完全一致**(front は静的配信なので
   `dgx-spark-api` の再起動は不要)。発動中は `acpitz_c` が `gpu_c` を上回ることが多く
   (Nemotron prefill は CPU 側が先に 90℃ に達する)CPU 温度パネルが着色される
-- **atom1 実機で負荷を掛けて発動表示を確認(2026-10-17 08:50)** — `vllm-nemotron120b` に
+- **urd 実機で負荷を掛けて発動表示を確認(2026-10-17 08:50)** — `vllm-nemotron120b` に
   `prefill_load.py 196000 80 300 2` を流し、2 秒間隔で `GET /api/thermal` を 254 回採取した。
   発動 3 回 / 解除 3 回で、発動中の実 JSON
   `{"acpitz_c":75,"gpu_c":66,"locked_mhz":1665,"clock_mhz":1657,"lock_crit_mhz":1000,...}` を
@@ -2341,7 +2341,7 @@ const cpuSide = a >= g;
 - 観測ログ: `/home/cliclie/llm/logs/thermal_watch_20261017.log`(2 秒間隔の
   `ts acpitz gpu locked clock_mhz model_running`、269 行)
 
-### 反映手順(atom1)
+### 反映手順(urd)
 
 ```bash
 cd ~/DGXSparkUtil && git pull --ff-only          # front は静的配信なので即反映
@@ -2470,7 +2470,7 @@ chart 内部を直接実測した。初回は `--headless=new --dump-dom` で if
 `.gval-dual-out` 28.6px がゲージ下へ出る）。CSS 上 `.gauge.dual .gcanvas{height:56px}` と
 `.gval-dual-out` は今回の変更で無変更であり、**Chart.js 移植はカード外寸を一切変えていない**ことを
 実測で確定した。あわせて新版側でも canvas 属性・options・リング半径と中心、タブ復帰後の角度収束、
-atom1/atom2 の枠線着色 7 ケース、ヘッダ解決色 `rgb(154,123,31)`（= `--thr-yellow` `#9a7b1f`）を再確認した。
+urd/atom2 の枠線着色 7 ケース、ヘッダ解決色 `rgb(154,123,31)`（= `--thr-yellow` `#9a7b1f`）を再確認した。
 
 ### 検証 3: CDP 方式の再現手順とハマりどころ
 
@@ -2532,7 +2532,7 @@ python3 -m venv /tmp/jsenv && /tmp/jsenv/bin/pip install -q websocket-client
 Whitebear2026 (WSL2 Ubuntu 26.04 / RTX 5090 32GB) を第 3 の対象機材として導入した。
 **docker compose を新設せず**、既存の汎用ランチャー `~/llm/script/model-ctl.sh`
 (RTX 5090 上の 14 モードを VRAM 排他で切替) をそのまま Web UI の切替バックエンドに使う。
-atom1 (dgx-spark) / atom2 の `switch_models.sh` と同じ役割を `model-ctl.sh` が担う、という対応関係。
+urd (dgx-spark) / atom2 の `switch_models.sh` と同じ役割を `model-ctl.sh` が担う、という対応関係。
 
 ### プラットフォーム検出と backend 分岐
 
@@ -2594,7 +2594,7 @@ RTX 5090 1 枚では `model-ctl.sh` が 3 モードを **VRAM 排他**で管理�
 > `strataI2`）は WSL 側で設定・エンジン・重み・Docker イメージまで全削除された。
 > 本リポジトリ側も `_mc_engine_of()` の 3 行化、`_maya_metrics()` / `_exllama_metrics()` /
 > `_MODELCTL_DOCKER_CONTAINERS` の削除、`CLINE_MODEL_TABLE` の strataI2 行削除で追従した
-> （詳細は末尾の実装メモ 2026-11-27。**compose 側 = atom1 / atom2 は無変更**）。
+> （詳細は末尾の実装メモ 2026-11-27。**compose 側 = urd / atom2 は無変更**）。
 
 - **API の待ち受けは 8090**：Strata が 8080 を占有するため本リポジトリの既定 8080 は
   使えない (`install_service.env` の `PORT=8090`)
@@ -2681,7 +2681,7 @@ RTX 5090 1 枚では `model-ctl.sh` が 3 モードを **VRAM 排他**で管理�
 - 稼働時間は起動ログの **ファイル名 `ctl-YYYYMMDD_HHMMSS.log`** (固定名ログは birth time) から
   算出する。mtime は追記で進むため採用しない (実測: 初版はリクエストのたびに 00:00:00 に戻った)
 
-### atom1 / atom2 との互換性 (回帰実測)
+### urd / atom2 との互換性 (回帰実測)
 
 改修前 (HEAD) と改修後のコードを同一環境で突き合わせた
 (`DGXUTIL_PLATFORM=dgx-spark` / `atom2` + ダミー `DGXUTIL_COMPOSE_DIR`):
@@ -2763,7 +2763,7 @@ sudo bash /home/cliclie/DGXSparkUtil/api/install_service.sh   # api/install_serv
 
 2026-10-23 に `git filter-repo` で README の Magnitude API key 実値を**履歴ごと**除去し、
 `main`（`96a8fb5 → 6ec972e`）と `atom2対応`（`31397e1 → 10eec7e`）を force push した。
-これより前に clone した機（**dgx-spark = atom1 / atom2 / Whitebear2026-WSL2**）は履歴が分岐するため、
+これより前に clone した機（**dgx-spark = urd / atom2 / Whitebear2026-WSL2**）は履歴が分岐するため、
 `git pull` は `refusing to merge unrelated histories` で拒否されるか、通った場合は同じメッセージの
 重複コミットをマージで抱え込む（filter-repo は全コミットのハッシュを変えるため、新旧の系譜に共通祖先がない）。
 書き換え前の全 refs バックアップは **atom2 上の** `~/temp/DGXSparkUtil-pre-redact-20261023-0931.bundle`
@@ -2824,7 +2824,7 @@ git --no-pager log -S'<旧 API key の実値>' --all --oneline   # 空である�
 
 - **WSL 側のフォルダ再編（2026-11-08）**: `~/scripts/` は廃止。汎用ランチャーは
   **`~/llm/script/model-ctl.sh`**（新設 `WSL-llm` リポジトリ）、hermes 系は `~/agent/script/`（新設 `WSL-agent`）へ移設した。
-  `DGXSparkUtil` は atom1 / atom2 と共有するため**移動しておらず**、`dgx-spark-api.service` /
+  `DGXSparkUtil` は urd / atom2 と共有するため**移動しておらず**、`dgx-spark-api.service` /
   `thermal-guard.service` の実行パス（`~/DGXSparkUtil/api`）は従来どおり。
   再編後の実測: `GET /api/vllm/status` が **15 プロファイル**を返し、ブリッジが新パスの `model-ctl.sh` を
   source して稼働状態を正しく報告する（`api/config.py` は import 時に読むため、変更の適用には
@@ -2842,10 +2842,10 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
 
 ### 5. 各機の同期状況
 
-> **現況（2026-11-12）**: 3 機とも `origin/main` 最新（`65ba0c1`）まで同期済み。**atom1 が 2026-11-12 に
+> **現況（2026-11-12）**: 3 機とも `origin/main` 最新（`65ba0c1`）まで同期済み。**urd が 2026-11-12 に
 > 12 コミット（`6aaf0c1` → `7879623`）を反映**し、`thermal-guard`（13:39:41）と `dgx-spark-api`（13:39:46）を
 > **両方再起動**済み（コード変更は 7 ファイルあるが本機の GB10 / clock + groups / compose には実質無影響。
-> 詳細は末尾「2026-11-12 更新の atom1 反映」節）。**atom2 も 2026-11-12 に 5 コミット（`2a55fcd` →
+> 詳細は末尾「2026-11-12 更新の urd 反映」節）。**atom2 も 2026-11-12 に 5 コミット（`2a55fcd` →
 > `65ba0c1`）を反映**し、`dgx-spark-api`（13:48:19）と `thermal-guard`（13:48:25）を**両方再起動**済み —
 > コード変更は `api/thermal_guard.sh` / `api/vllm.py` / `api/wsl_modelctl_bridge.sh` の 3 ファイルで、
 > 本機の power モード / `backend=compose` には実質無影響（`int_c()` は nvidia-smi 経路のみ・本機は未到達）。
@@ -2854,12 +2854,12 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
 > Whitebear2026 は 2026-11-09 に 10 コミット（`f309f17` の GPU クロック 100% 基準 HW 上限統一 + 新モデル
 > 6 プロファイルを含む）を反映 + `dgx-spark-api` 再起動済みで、2026-11-11 / 12 の 3 実装
 > （`4f23891` LHM CPU 温度 / `ec7d5b2` Maya metrics / `29a8d3b` `int_c`）は自機実装。
-> 以下の項は**時系列の記録**なので、途中にある「atom1 / atom2 / Whitebear2026 は未同期」の注記は
+> 以下の項は**時系列の記録**なので、途中にある「urd / atom2 / Whitebear2026 は未同期」の注記は
 > いずれも**その時点**のもので、現在は解消済み（各機の最新項が現在の状態）。
 
 | 機 | 2026-11-06 時点の同期 | `dgx-spark-api` 再起動 | thermal-guard |
 |---|---|---|---|
-| atom1 (WhitebearATOM1) | `06e5eda` を実装（自機）+ 記録 `925dd3e` | 不要（フロントのみ） | groups モード稼働中（2026-11-06 に `THERMAL_GROUPS=1` 反映済み） |
+| urd (Urd) | `06e5eda` を実装（自機）+ 記録 `925dd3e` | 不要（フロントのみ） | groups モード稼働中（2026-11-06 に `THERMAL_GROUPS=1` 反映済み） |
 | atom2 (WhitebearATOM2) | `06e5eda` + 自機の記録 | 不要（フロントのみ） | power モード（変更は clock/groups 分岐のみで無影響） |
 | Whitebear2026 (WSL2 / modelctl) | `06e5eda` を反映 + 自機の記録 | 不要（フロントのみ） | 監視専ら・従来モード（`groups` なし / `locked_mhz=0`） |
 - **atom2 (WhitebearATOM2)**: 2026-11-12 に **5 コミット（`2a55fcd` → `65ba0c1`）を反映**（自機の
@@ -2880,7 +2880,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   `install_service.sh` の再実行も行わない（本機に `api/install_service.env` が無く、再実行は
   `DGXUTIL_THERMAL` 未指定で thermal-guard が unit から外れるため。既適用の drop-in
   `10-timeout-stop.conf` はそのまま）。実測は末尾「2026-11-12 更新の atom2 反映」節
-- **atom1 (WhitebearATOM1)**: 2026-11-12 に **12 コミット（`6aaf0c1` → `7879623`）を反映**。
+- **urd (Urd)**: 2026-11-12 に **12 コミット（`6aaf0c1` → `7879623`）を反映**。
   `git fetch --all --prune` + `git merge --ff-only origin/main`（13:09:11、fast-forward、作業ツリー clean、
   ahead/behind なし）。コード変更は `api/thermal_guard.sh` / `api/thermal-guard.service` / `api/config.py` /
   `api/metrics.py` / `api/vllm.py` / `api/wsl_modelctl_bridge.sh` / `api/restart_service.sh` の **7 ファイル**。
@@ -2896,8 +2896,8 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   05:03 起動で、スクリプトは 13:09 に差し替え済み）、**`api/*.py` は import 時読み込み**のため
   `dgx-spark-api` の再起動も必要 → 運用者が **13:39:41 に `thermal-guard`、13:39:46 に `dgx-spark-api` を
   `sudo systemctl restart`**（stop 停滞なし・`NRestarts=0`）。実測は末尾
-  「2026-11-12 更新の atom1 反映」節
-- **Whitebear2026 (WSL2 / modelctl)**: 2026-11-06 に **サーマルガード表示の短縮を反映**（`06e5eda`。atom1 実装）。
+  「2026-11-12 更新の urd 反映」節
+- **Whitebear2026 (WSL2 / modelctl)**: 2026-11-06 に **サーマルガード表示の短縮を反映**（`06e5eda`。urd 実装）。
   `git pull --ff-only origin main`（`6aa016e` → `06e5eda`、fast-forward、2 コミット、作業ツリー clean）。
   コード変更は `front/index.html` のみ（残 1 コミットは README）なので `dgx-spark-api` 再起動不要
   （静的配信 + no-cache + `/api/page-version` 自動リロードでブラウザアクセス時に反映）。
@@ -2916,7 +2916,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   `server.log` にエラーなし、`dgx-spark-api` / `thermal-guard` とも `active` のまま。詳細は末尾
   「サーマルガード表示の短縮 (2026-11-06)」節
 
-- **atom2 (WhitebearATOM2)**: 2026-11-06 に **サーマルガード表示の短縮を反映**（`06e5eda`。atom1 実装）。
+- **atom2 (WhitebearATOM2)**: 2026-11-06 に **サーマルガード表示の短縮を反映**（`06e5eda`。urd 実装）。
   `git pull --ff-only origin main`（f0b548b → 06e5eda、fast-forward、5 コミット、作業ツリー clean）。
   コード変更は `front/index.html` のみ（残 4 コミットは README）なので `dgx-spark-api` 再起動不要
   （静的配信 + no-cache + `/api/page-version` 自動リロードでブラウザアクセス時に反映）。
@@ -2930,7 +2930,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   `/api/vllm/status`・`/api/thermal`・`/api/rag/status`・`/api/page-version` がすべて 200、
   `server.log` にエラーなし。詳細は末尾「サーマルガード表示の短縮 (2026-11-06)」節
 
-- **Whitebear2026 (WSL2 / modelctl)**: 2026-11-09 に **atom1 / atom2 由来の 10 コミットを反映**
+- **Whitebear2026 (WSL2 / modelctl)**: 2026-11-09 に **urd / atom2 由来の 10 コミットを反映**
   （`f309f17` の GPU クロック 100% 基準 HW 上限統一 + `3599547` の新モデル 6 プロファイル +
   `.clinerules` / README）。`git pull --ff-only origin main`（`54a3dfe` → `449f3cb`、fast-forward、
   10 コミット、作業ツリー clean）。ローカル未コミットの `.clinerules/00-ClineTips.md` /
@@ -2944,7 +2944,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   ラベル単位の値を表示したこと（`TOOLTIP_RAW` / `chartRaw`。従来は換算系列が % 表示で
   `GPU MHz: 92.9` のような誤読を生んでいた）。`api/metrics.py` の `clocks.max.sm` 末尾化は
   本機（discrete）でも index 変更（`power.limit` → `cols[7]`）だが値は不変。`CLINE_MODEL_TABLE`
-  の 6 エントリは atom1 の compose 固有モデルで本機の一覧には出ない（`/api/vllm/status` 不変、
+  の 6 エントリは urd の compose 固有モデルで本機の一覧には出ない（`/api/vllm/status` 不変、
   テーブルは 26 項目ロード確認）。atom2 の `TimeoutStopSec=15` drop-in は本機に未適用
   （本機は WSL 環境で `KillMode=process` 済みの compose 外環境のため対象外）。
   実測（ポート **8090**）: `GET /` は `Cache-Control: no-cache` + `ETag` 付き 200、注入 `PAGE_ETAG`
@@ -2955,7 +2955,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   uptime 連続）。`thermal-guard` も `active`（監視専ら / `locked_mhz=0`）継続。
   詳細は末尾「線グラフの GPU クロック 100% 基準を HW 上限 (clocks.max.sm) に統一 (2026-11-09)」節
 
-- **atom1 (WhitebearATOM1)**: 2026-11-09 に **Qwen3-Coder-Next / Ripple-65B Preview 追加 (6 プロファイル)
+- **urd (Urd)**: 2026-11-09 に **Qwen3-Coder-Next / Ripple-65B Preview 追加 (6 プロファイル)
   への追従**（本機 `3599547`。`api/vllm.py` の `CLINE_MODEL_TABLE` に 6 エントリ追加のみ）。一覧・切替・状態・
   ログ・パラメータ表示は `_load_profiles()` の compose 動的パースで自動追従しており、TabbyAPI 系 3 件
   （`qwen3codernext_exl3` / `rippleexl3` / `rippleexl3d`）は `command` にコンテキストフラグが無いため
@@ -2963,7 +2963,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   「null (最大)」）。追加後の実測は末尾「Qwen3-Coder-Next と Ripple-65B Preview の追加 (2026-11-09)」節
 
 - **atom2 (WhitebearATOM2)**: 2026-11-09 に **GPU クロック 100% 基準の HW 上限統一 (`f309f17`) を含む
-  8 コミットを反映**（atom1 実装 + 自機の 2026-11-07 記録までの間）。
+  8 コミットを反映**（urd 実装 + 自機の 2026-11-07 記録までの間）。
   `git fetch --all --prune` + `git merge --ff-only origin/main`（`0442624` → `6aaf0c1`、fast-forward、
   作業ツリー clean）。コード変更は `api/metrics.py` / `api/config.py` / `api/vllm.py` /
   `api/wsl_modelctl_bridge.sh` / `front/index.html` の 5 ファイルなので **`dgx-spark-api` 再起動が必要**
@@ -2974,7 +2974,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   2350.0` を `refreshMainChart()` が採用する（従来は `CHART_NORM` 固定基準）。ツールチップの
   ラベル単位化（`TOOLTIP_RAW` / `chartRaw`）も全機共通で反映。`api/config.py` の `model_ctl` パスと
   `api/wsl_modelctl_bridge.sh` は `wsl` プロファイル専用（本機は `backend=compose`）で無影響、
-  `api/vllm.py` の `CLINE_MODEL_TABLE` 6 エントリは atom1 の compose 固有モデルで本機の一覧には出ない。
+  `api/vllm.py` の `CLINE_MODEL_TABLE` 6 エントリは urd の compose 固有モデルで本機の一覧には出ない。
   実測（ポート **8080**）: `GET /` は `Cache-Control: no-cache` + `ETag` 付き 200、注入 `PAGE_ETAG` が
   `/api/page-version` と一致（`d29a609b…`）、`__PAGE_ETAG__` リテラルは防御チェック 1 箇所のみ残存、
   配信中 HTML（99,125 B）とリポジトリ `front/index.html`（99,098 B）は ETag 注入分のみ差分、
@@ -2990,7 +2990,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   詳細は末尾「線グラフの GPU クロック 100% 基準を HW 上限 (clocks.max.sm) に統一 (2026-11-09)」節と
   「dgx-spark-api 再起動の stop 停滞対策: TimeoutStopSec と switch_models.sh の cleanup ハング (2026-11-09)」節
 
-- **atom1 (WhitebearATOM1)**: 2026-11-06 に **サーマルガード表示を短縮**（本機。運用者依頼）。
+- **urd (Urd)**: 2026-11-06 に **サーマルガード表示を短縮**（本機。運用者依頼）。
   `front/index.html` のみ — 発動中のヘッダインジケータが長文で折り返し・レイアウトがずれるため
   (groups モード: `クロック制限 GPU 1000MHz / CPU 2400MHz (CPU 94℃)`)、短記法
   `GPUクロック制限中(GPU 84℃超過)` に変更（温度は現在値ではなく**超過した閾値** = 1段目 high /
@@ -3000,7 +3000,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   13 ケース ALL PASS。フロントは静的配信なので `dgx-spark-api` 再起動不要。詳細は末尾
   「サーマルガード表示の短縮 (2026-11-06)」節
 
-- **atom1 (WhitebearATOM1)**: 2026-11-03 に **ヘッダプルダウンのフォールバック選択とキャッシュ自動更新**
+- **urd (Urd)**: 2026-11-03 に **ヘッダプルダウンのフォールバック選択とキャッシュ自動更新**
   を反映（`f0b548b`。atom2 実装）。`git pull --ff-only origin main`（a8f46cb → f0b548b、fast-forward、
   1 コミット、作業ツリー clean）、変更 Python ファイルの構文チェック OK、`sudo systemctl restart
   dgx-spark-api`（04:31:56 JST）。実測: `GET /` は `Cache-Control: no-cache` / `ETag` ヘッダ付き 200、
@@ -3024,7 +3024,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   headless Chrome + CDP で RAG 稼働中→停止→起動の選択値・ボタン、LLM 最終稼働模擬、自動リロードを
   検証（ALL PASS）。詳細は末尾「ヘッダプルダウンのフォールバック選択とキャッシュ自動更新（2026-11-03）」節
 
-- **atom1 (WhitebearATOM1)**: 2026-11-01 に **サーマルガードを CPU 群 / GPU 群の分離段に改訂**
+- **urd (Urd)**: 2026-11-01 に **サーマルガードを CPU 群 / GPU 群の分離段に改訂**
   （`089af1b`）。`api/thermal_guard.sh` に `loop_clock_groups()` を追加し、CPU 温度（acpitz の
   `TGPU` 以外）と GPU 温度（`TGPU` と `nvidia-smi` の max）を別々の閾値で見て、それぞれが GPU
   クロック（`-lgc`）と CPU クロック（`scaling_max_freq`）を絞る。発動は OR、解除は AND、
@@ -3038,11 +3038,11 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   （静的配信なのでブラウザリロードで反映）。詳細は末尾「CPU 群と GPU 群を分けた段に改訂
   （2026-11-01）」節
 
-- **atom1 (WhitebearATOM1)**: 2026-11-01 に **SGLang → TabbyAPI 切替で prefill/decode が
+- **urd (Urd)**: 2026-11-01 に **SGLang → TabbyAPI 切替で prefill/decode が
   消えた不具合を修正**（`8cacbde`。`api/vllm.py:_engine_kind()` のみ。エンジン種別キャッシュの
   `last` が base=ポートをまたいで残り、TabbyAPI を SGLang と誤判定して `_sglang_metrics(pm={})`
   の 5 キー全 null になっていた）。**プロセス内キャッシュなので `sudo systemctl restart
-  dgx-spark-api` での復旧が必要**（atom1 は `KILL_MODE=control-group` でモデルは docker
+  dgx-spark-api` での復旧が必要**（urd は `KILL_MODE=control-group` でモデルは docker
   コンテナ側 = dockerd の cgroup のため、稼働中 TabbyAPI は停止しない）。
   **2026-11-01 08:19:38 に `sudo systemctl restart dgx-spark-api` を実施し復旧**（実測: unit は
   `active`、`tabbyapi-flashnext-4p05` は `Up` のまま = **稼働中 LLM は停止していない**、
@@ -3075,7 +3075,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   venv を `pip install -U -r requirements.txt` で更新: fastapi 0.162.0 / starlette 1.9.0 / pydantic 2.14.1 /
   uvicorn 0.54.0 / opentelemetry-api 1.45.1 / API 再起動し `/`・`/api/platform`・`/api/metrics`・
   `/api/vllm/status` が 200・thermal-guard active を確認）。
-  unit ファイルの再レンダリングは未実施（root 権限が必要。atom1 では新旧の機能差がゼロのため
+  unit ファイルの再レンダリングは未実施（root 権限が必要。urd では新旧の機能差がゼロのため
   運用に無影響）。
   **2026-10-30: 本機で GPU クロックゲージのサブ行を「最大 <実測値> MHz」に変更して push した**
   （`front/index.html` と README のみ。従来の `実 <現在値> / 最大 <HW上限> MHz` を運用者依頼で
@@ -3107,7 +3107,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   fast-forward、作業ツリーはクリーン・コンフリクトなし）。取り込み内容は SGLang → TabbyAPI 切替で
   prefill/decode が消える修正（`api/vllm.py:_engine_kind()` 冒頭で base の変化を検知し `last` を含む判定
   キャッシュを破棄、`8cacbde`）と README の記録 3 件（`74642c3` / `b364920` / `e8c294e`）。
-  **本バグの発症は atom1 限定**（`/metrics` が常に 404 の TabbyAPI を compose 経路で稼働させたときだけ
+  **本バグの発症は urd 限定**（`/metrics` が常に 404 の TabbyAPI を compose 経路で稼働させたときだけ
   `last` 採用が `serviceinfo` 再検証を永久にスキップする。atom2 の LLM は Prometheus 系列を返す
   strata / vLLM / SGLang / llama.cpp で、WSL2 の modelctl 経路のように `profile.engine` で種別を決めない）。
   ただし修正は**プロセス内キャッシュ**なので README の各機反映手順どおり
@@ -3185,7 +3185,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   （thermal_guard の電力制限発動中は基準も 250/210 W に連動して変わる挙動に）。
 - **Whitebear2026 (WSL2 / RTX 5090)**: 2026-10-26 の一連のフロント改良（ヘッダ切替のタブ維持、
   プルダウンの稼働中モデル自動追随、dual メーターの単一レイアウト化、行高さ 108px 統一）を
-  `origin/main` の HEAD として push した。**atom2 は 2026-10-26 に同期済み**（上記 atom2 項参照）、**atom1 は未同期**（各機で `git pull --ff-only origin main`。
+  `origin/main` の HEAD として push した。**atom2 は 2026-10-26 に同期済み**（上記 atom2 項参照）、**urd は未同期**（各機で `git pull --ff-only origin main`。
   変更は `front/index.html` と README のみで API 再起動は不要、ブラウザのリロードで反映）。
   **本機 (Whitebear2026) でも 2026-10-26 にリモートの更新を反映済み**: `git pull --ff-only origin main` で
   `f44dc5a` → `a8ea7e5` の 5 コミットを fast-forward（作業ツリーはクリーン、コンフリクトなし）。
@@ -3196,7 +3196,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   （`#clock` と 1 秒間隔の `setInterval`）を削除した `front/index.html`、atom2 の同期記録の README。
   フロントは静的配信のためブラウザリロードで反映（`dgx-spark-api` は active のまま再起動不要）。
   実測: 本機の API はポート **8090**（`dgx-spark-api.service`）で、配信中の `/` に `id="clock"` は
-  存在せず `<h1 id="hdr-title">DGX Spark</h1>`（`document.title` は従来どおり「<ホスト名> Monitor」）、
+  存在せず `<h1 id="hdr-title">Urd</h1>`（`document.title` は従来どおり「<ホスト名> Monitor」）、
   `/api/metrics` は 200。`dgx-spark-logrotate.timer` は**本機では未適用**（`systemctl list-timers` /
   `systemctl --user list-timers` とも 0 件、`api/server.log` は 13.9 MB のまま。適用するなら
   sudo 不要の `bash api/install_logrotate_user.sh`（user timer）か、`sudo bash api/install_service.sh`
@@ -3215,8 +3215,8 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   （`front/index.html` と README のみ。フロントは静的配信のためブラウザリロードで反映、
   `dgx-spark-api` は active のまま再起動不要。headless Chrome + CDP で展開時の描画（未導入 13 件が
   `--muted`、導入済みと RAG が `--text`）と、閉じた表示色・切替ボタン状態・ヘッダ高さの回帰なしを
-  確認。詳細は実装メモ 2026-10-27）。**atom1 / atom2 も 2026-10-27 に同期済み**（上記各機項参照。
-  atom1 は `4700cc8`、atom2 は `77a5dd2` まで）
+  確認。詳細は実装メモ 2026-10-27）。**urd / atom2 も 2026-10-27 に同期済み**（上記各機項参照。
+  urd は `4700cc8`、atom2 は `77a5dd2` まで）
   **2026-10-27: 同じく本機でリモートの 3 コミットも反映した**（`git pull --rebase origin main` で
   `e0fb35c` → `04930ca` の 3 件を、自前の灰色表示コミット（`6fbf245`）の下に積んだ。内容は
   `ef845fa` strata の Cline 設定値対応（API key 表示と `/health` 動的取得）、`24c36bd` strata の
@@ -3240,11 +3240,11 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   `dgx-spark-api` は active のまま再起動不要。実測: `/api/platform` が `platform: "wsl"` を返し、
   headless Chrome の `--dump-dom` で DISK ゲージのサブ行が「上限 7 GB/s」になることを確認、
   他ゲージ（NW 上限 10 Gbps など）に変化なし。詳細は実装メモ 2026-10-30）
-  - push 前に `git fetch` + `git rebase origin/main` で atom1 が 2026-10-28 に push した 9 コミット
+  - push 前に `git fetch` + `git rebase origin/main` で urd が 2026-10-28 に push した 9 コミット
     （ornith122b の Cline 設定値対応 `a92c5d5`、サーマルガード対象のコンテナ名リスト化 `89af358` と
     実戦検証記録 `33b4a3c`、長文推論中のポーリング緩和と GPU クロック実値表示 `8d7ad6c`、
     実装メモ `2df7683` / 同期状況反映 `30a9cfb`、各機の同期記録 `77a5dd2` / `1323f68` / `8205571`）を
-    取り込んだ。衝突は README の機能表と「ゲージの 100% 基準」行のみ → atom1 側の GPU クロック
+    取り込んだ。衝突は README の機能表と「ゲージの 100% 基準」行のみ → urd 側の GPU クロック
     記述（`thermalClockLockMhz()`）を保ったまま disk 上限の注記を統合して解決
   - 注意（**解消済み**）: 稼働中の `dgx-spark-api` は 2026-10-30 06:13 起動時点では pull 前の
     `4700cc8` コードだった（`/api/vllm/status` の `active` に `busy` / `api_listening` が無く
@@ -3261,11 +3261,11 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
     `journalctl -u dgx-spark-api --since 06:58 -p warning` 0 件。稼働モデル strataq3 は
     `health=true` / uptime 00:42:23 で継続（再起動の影響なし）。headless Chrome でも DISK
     「上限 7 GB/s」/ GPU クロック「最大 1117 MHz」/ vLLM 状態「稼働中」を確認
-  **2026-10-30: 同じく本機で atom1 の GPU クロックサブ行変更（2 コミット）を反映した**
+  **2026-10-30: 同じく本機で urd の GPU クロックサブ行変更（2 コミット）を反映した**
   （`git pull --ff-only origin main` で `1ccdc64` → `996cc1d` の 2 件を fast-forward、コンフリクトなし。
   内容は `3e1debc` の `gaugeDefs()` GPU クロック節（サブ行を `実 X / 最大 Y MHz` → `最大 <実測値> MHz`
-  に簡略化、`front/index.html` 1 行）と `996cc1d` の README 更新（機能表・実装メモ・atom1 側の同期記録。
-  本機の DISK 7 GB/s 化 2 コミットを atom1 側が rebase で取り込んだ旨を含む）。変更領域が GPU クロック節
+  に簡略化、`front/index.html` 1 行）と `996cc1d` の README 更新（機能表・実装メモ・urd 側の同期記録。
+  本機の DISK 7 GB/s 化 2 コミットを urd 側が rebase で取り込んだ旨を含む）。変更領域が GPU クロック節
   で本機の DISK 節（`diskMax`）とは非重複のため統合に問題なし。フロントは静的配信なのでブラウザ
   リロードで反映（`dgx-spark-api` は active のまま再起動不要。上記の `api/vllm.py` 未反映の注意は
   今回も有効）。実測: headless Chrome の `--dump-dom` で DISK「上限 7 GB/s」と GPU クロック
@@ -3273,9 +3273,9 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   **atom2 は今回の 2 コミット分が未同期の可能性あり**（atom2 側で `git fetch --all --prune` +
   `git status -sb` を確認し `git merge --ff-only origin/main` で取り込み）
   **2026-10-30: 同じく本機で GPU クロック ゲージのサブ行を「最大 <HW 上限> MHz」に戻した**
-  （`front/index.html` のみ・静的配信なのでブラウザリロードで反映、API 再起動不要。atom1 が同日に
+  （`front/index.html` のみ・静的配信なのでブラウザリロードで反映、API 再起動不要。urd が同日に
   変更した「`最大 <実測値> MHz`」を運用者依頼で `gpu_clock_max_mhz`（= `nvidia-smi -q -d CLOCK` の
-  `Max Clocks → SM`、本機 3090 MHz）へ戻す。**表示は全機共通**なので atom1 / atom2 も
+  `Max Clocks → SM`、本機 3090 MHz）へ戻す。**表示は全機共通**なので urd / atom2 も
   `git pull --ff-only origin main` 後は HW 上限表示になる（半円中央値は実測のまま、発動中は
   `実 X / ロック Y MHz` で実値が見える）。実測: `/api/metrics` の `gpu_clock_max_mhz=3090.0` は
   `Max Clocks SM 3090 MHz` と一致、headless Chrome のサブ行は `最大 3090 MHz` / 中央値は
@@ -3292,20 +3292,20 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
     - 注意: restart 直後の 2 秒未満は `RuntimeDirectory=thermal` が削除された後で初回ループも
       まだなので `/api/thermal` は `{"enabled":false}` を返す（運用者が 07:25:22 に観測した値は
       これ。数秒後に `enabled:true` へ復帰することを実測で確認）
-  **2026-10-30: 同じく本機で atom1 が push した vLLM 状態表示「推論中」(緑) 化の 2 コミットを反映した**
+  **2026-10-30: 同じく本機で urd が push した vLLM 状態表示「推論中」(緑) 化の 2 コミットを反映した**
   （`git fetch --all --prune` + `git pull --ff-only` で `a95a7b0` → `00a0a0d` の 2 件を fast-forward、
   作業ツリーはクリーン・コンフリクトなし。取り込み内容は `2ebcc14` の `front/index.html`
   `renderVllm()` 1 行（`busy` 分岐を「稼働中（推論中）」`hot` 赤 →「推論中」`ok` 緑）と `00a0a0d` の
-  README 更新（実装メモ末尾節・vLLM 情報カードの機能表・注意点・2026-10-28 節の履歴注記・atom1 側の
+  README 更新（実装メモ末尾節・vLLM 情報カードの機能表・注意点・2026-10-28 節の履歴注記・urd 側の
   同期記録）。**`api/` 配下の変更はゼロ**なので `dgx-spark-api` は active のまま再起動不要、フロントは
-  静的配信のためブラウザリロードで反映（atom1 側の「Whitebear2026 は本コミット未同期」注記は
+  静的配信のためブラウザリロードで反映（urd 側の「Whitebear2026 は本コミット未同期」注記は
   これで解消。atom2 は依然未同期の可能性あり → `git pull --ff-only origin main`）。
   実測: 配信中の `/`（ポート **8090**）はリポジトリの `front/index.html` とバイト一致、
   `front/index.html` のコピー（`chart.umd.js` を `/static/` に用意）を localhost で配信して
   headless Chrome の `--dump-dom` で `renderVllm()` に 3 パターンを注入した実測 —
   `busy=true` は `#v-status` / `#vi-status` の**両側**が「推論中」`v ok` `rgb(63, 185, 80)`
   （=`--green`）、`health=true` は「稼働中」`v up` `rgb(230, 237, 243)`、両方 false は
-  「API応答なし」`v warn` `rgb(210, 153, 34)`（ミラー回帰なし・atom1 の CDP 実測値と一致）。
+  「API応答なし」`v warn` `rgb(210, 153, 34)`（ミラー回帰なし・urd の CDP 実測値と一致）。
   `/api/platform` は `platform:"wsl"`、`/`・`/api/metrics`・`/api/thermal` は 200、
   `dgx-spark-api` / `thermal-guard` は active のまま。詳細は 2026-10-30 末尾節）
   **2026-11-01: 本機でリモートの更新 8 コミット（`4a27fa1` → `87eb456`）を反映した**
@@ -3329,14 +3329,14 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   リロードで反映、配信中の `/` はリポジトリの `front/index.html` とバイト一致。`requirements.txt` /
   `requirements.lock` は差分ゼロなので venv の依存更新は不要、`thermal-guard` も `api/` 対象外で
   active のまま再起動不要）
-  **2026-11-03: 本機でリモートの更新 4 コミット（`4a0fa96` → `2d37a0d`、atom2 / atom1 側）を反映した**
+  **2026-11-03: 本機でリモートの更新 4 コミット（`4a0fa96` → `2d37a0d`、atom2 / urd 側）を反映した**
   （`git fetch --all --prune` + `git pull --ff-only origin main` の fast-forward、作業ツリーはクリーン・
   コンフリクトなし。取り込み内容は (1) サーマルガードの **CPU 群 / GPU 群分離段** `loop_clock_groups()`
   （`089af1b` + docs `a8f46cb`）と (2) **ヘッダプルダウンのフォールバック選択とキャッシュ自動更新**
   （`f0b548b` + docs `2d37a0d`、atom2 実装）。
   (1) は **本機では無効のまま = 従来動作**（`THERMAL_GROUPS` 既定 0。本機 unit は `Environment=THERMAL_CONTAINERS=`
   空の監視専ら + `THERMAL_MODE=clock` で `loop_clock()` 経路のまま。既存コードの削除行は末尾の
-  `case → if/elif` 化のみ）。groups 有効化は atom1 固有（git 管理外 `api/install_service.env` の
+  `case → if/elif` 化のみ）。groups 有効化は urd 固有（git 管理外 `api/install_service.env` の
   `TG_GROUPS=1` と unit への `Environment=THERMAL_GROUPS=1`）なので本機の env は変更せず、
   **`thermal-guard` は再起動不要**（実測 `/api/thermal` は `groups` キーなし / `locked_mhz:0` /
   `model_running:0` の従来形のまま）。
@@ -3358,7 +3358,7 @@ commit URL 直アクセス・PR / 通知キャッシュ・fork から即時に�
   トレースバックなし（`Unit process 992981 (nvidia-smi) remains running` は `KillMode=process` 由来の
   既存警告）。`HEAD /` が 405 なのは既存動作（Starlette の `@app.get` は HEAD を処理しない）。
   **注意**: 新規 `api/restart_service.sh` は `PORT=8080` 直書きで、本機（8090）では応答待ちループが
-  必ず FAIL するため使わない（atom1 / atom2 の Docker 系用。本機は `sudo systemctl restart` + 8090 の
+  必ず FAIL するため使わない（urd / atom2 の Docker 系用。本機は `sudo systemctl restart` + 8090 の
   手動検証）。詳細は末尾「ヘッダプルダウンのフォールバック選択とキャッシュ自動更新（2026-11-03）」節）
 
 ## 統合時系列グラフの GPU クロック/電力が 100% を超える不具合の修正（2026-10-24）
@@ -3580,13 +3580,13 @@ atom2 はゲージと同じく実測上限（2350 MHz / 現在の `power1_cap`�
   `/tmp/btn*.py`）でリポジトリには含めない。実機のモデル切替・停止 API は発火させていない
 
 - **タイトル行から「 Monitor」を削除**（同日の追加指示）: `h1#hdr-title` の初期値を
-  「DGX Spark Monitor」→「DGX Spark」、`applyPlatform()` の
+  「Urd Monitor」→「Urd」、`applyPlatform()` の
   `h1.textContent = name + " Monitor"` → `h1.textContent = name`（`name` は dgx-spark が
   `PLAT.label`、atom2 / wsl は `PLAT.hostname`）。**ブラウザタブの `<title>` と
   `document.title` の「… Monitor」は対象外として残した**
-  - 実測（atom1 = WhitebearATOM1、headless Chrome + CDP `/tmp/cdp_title_check.py`）:
-    `PLAT.platform="dgx-spark"` / `label="DGX Spark"` の環境で `h1="DGX Spark"`（`Monitor` 無し）、
-    `document.title="DGX Spark Monitor"`（意図どおり未変更）
+  - 実測（urd = Urd、headless Chrome + CDP `/tmp/cdp_title_check.py`）:
+    `PLAT.platform="dgx-spark"` / `label="Urd"` の環境で `h1="Urd"`（`Monitor` 無し）、
+    `document.title="Urd Monitor"`（意図どおり未変更）
   - `--dump-dom --virtual-time-budget` は fetch 待ちの JS 初期化が完了せず静的値しか返さなかった。
     CDP で `Runtime.evaluate` を 5 秒後に実行して実描画を確認する
 - **タイトル行の日時計（`yyyy/mm/dd hh:mm:ss`）を削除**（同日の追加指示）: `header` の
@@ -3594,7 +3594,7 @@ atom2 はゲージと同じく実測上限（2350 MHz / 現在の `power1_cap`�
   {hour12:false})` を流し込む block）を削除。要素を消すと `getElementById("clock")` が
   1 秒後に `null` 参照で落ちるので **setInterval も同時に消すのが必須**。
   後続コメント「P-State(タイトルの現在日時の右)」→「P-State(タイトル右)」に修正
-  - 実測（atom1、headless Chrome + CDP `/tmp/cdp_clock_check.py`）: `#clock` は `null`、
+  - 実測（urd、headless Chrome + CDP `/tmp/cdp_clock_check.py`）: `#clock` は `null`、
     ヘッダ text は `DGX Spark | P0 | システム | モデル | …`（日時なし）、
     時系列 360 → 362 点に増加（ポーリング生存）、gauges 11 枚、
     `Runtime.exceptionThrown` / `consoleAPICalled(error|warning)` / `Log.entryAdded(error|warning)` **0 件**
@@ -3639,7 +3639,7 @@ atom2 はゲージと同じく実測上限（2350 MHz / 現在の `power1_cap`�
    `ExecStart` にしか効かない）。`install_service.sh` が `TZ=Asia/Tokyo date -d 'today 00:00:00' +%s`
    を取り、その epoch をローカル TZ で `+%H:%M:%S` して `*-*-* HH:MM:SS` を生成する
 
-**検証サマリ（atom1 = WhitebearATOM1 実機・`TZ=Asia/Tokyo`。サンドボックス `/tmp/rot_test*` と実サービスの両方）**
+**検証サマリ（urd = Urd 実機・`TZ=Asia/Tokyo`。サンドボックス `/tmp/rot_test*` と実サービスの両方）**
 
 - 前日 mtime のログ → `server.log.20261025.zip`（zip 内エントリ名は `server.log`）、
   `server.log` は 0 バイト、展開内容は原文と一致
@@ -3662,7 +3662,7 @@ atom2 はゲージと同じく実測上限（2350 MHz / 現在の `power1_cap`�
   （`rotate_log.sh` に実行権が必要 → repo 側は 755、`install_service.sh` も chmod 755 する）
 - レンダリング実測: プレースホルダ残 0、`OnCalendar=*-*-* 00:00:00`（JST 機）。
   同じ換算式は TZ=UTC 機で `15:00:00` を返すことを確認
-- **本機 (atom1) は user timer で稼働中**: `install_logrotate_user.sh` を実適用済み
+- **本機 (urd) は user timer で稼働中**: `install_logrotate_user.sh` を実適用済み
   （`loginctl enable-linger cliclie` はパスワードなしで通った）。`sudo bash api/install_service.sh`
   の system unit 版はパスワード必須のため未実行（次の保守時に）。他機 (atom2 / DGX Spark / WSL) は
   `git pull` 後に `bash api/install_logrotate_user.sh`（sudo 不要）で有効化できる
@@ -3699,7 +3699,7 @@ atom2 はゲージと同じく実測上限（2350 MHz / 現在の `power1_cap`�
   `server.log.20261026.zip` / `.2.zip` が untracked に出ないようにする）。
   中身に価値は無いので不要なら `rm api/server.log.*.zip` で消してよい
 
-**検証（atom1 = WhitebearATOM1 実機・`TZ=Asia/Tokyo`）**
+**検証（urd = Urd 実機・`TZ=Asia/Tokyo`）**
 
 - サンドボックス `/tmp/rot_test_run.sh` **PASS=17 / FAIL=0**: 0 バイト化／zip を作らない／
   出力は 1 行で `truncated server.log (34 bytes)`・時刻は `+09:00`／空ログ・ログ不在は
@@ -3951,7 +3951,7 @@ ExLlamaV3 は推論中に uvicorn ワーカーが塞がるので、**プロセ�
   ゲージ目盛りの実測上限補正（`tuneGauge()` の `gpu_clock_max_mhz`）、統合時系列の 100% 基準
   （`CHART_NORM.gpuClock`）はそのまま。`gpu_clock_max_mhz` はゲージ・グラフの基準として引き続き使用
 
-**検証**（本機 atom1 / DGX Spark、2026-10-30）:
+**検証**（本機 urd / DGX Spark、2026-10-30）:
 
 - headless Chrome で全 script をパース → SyntaxError なし
 - 稼働中の `http://localhost:8080/` を headless Chrome でスクリーンショット → GPU クロックカードの
@@ -3963,11 +3963,11 @@ ExLlamaV3 は推論中に uvicorn ワーカーが塞がるので、**プロセ�
 ## WSL2 でサーマルガードを監視専らで導入する（2026-10-30）
 
 **目的**: Whitebear2026-WSL2（RTX 5090 / 水冷）は温度が安定しており制限発動が不要なので、
-従来 `thermal-guard` を載せていなかった（`/api/thermal` は `{"enabled":false}`）。atom1 / atom2 と
+従来 `thermal-guard` を載せていなかった（`/api/thermal` は `{"enabled":false}`）。urd / atom2 と
 状態を揃え、**監視だけ**（温度・クロックの実測を `/run/thermal/state` → `/api/thermal` に流す）
 載せられるようにする。
 
-**変更**（`api/install_service.sh` のみ。atom1 / atom2 は挙動不変）:
+**変更**（`api/install_service.sh` のみ。urd / atom2 は挙動不変）:
 
 - 従来は `/proc/version` が microsoft を含むと `TG_ENABLED=0` に**無条件で**落としていた
   （`DGXUTIL_THERMAL=1` を書いても上書きできず、WSL では導入手段がなかった）
@@ -3990,7 +3990,7 @@ ExLlamaV3 は推論中に uvicorn ワーカーが塞がるので、**プロセ�
   `docker ps` 0 件で `model_running=0` のため発動自体はしていないが、構造保証が壊れていた。
   → `api/thermal_guard.sh` を `${THERMAL_CONTAINERS-vllm-nemotron120b tabbyapi-ornith122b}` に修正。
   修正実測: `THERMAL_CONTAINERS= timeout 3 sh api/thermal_guard.sh` → `containers=`（空）、
-  未設定 → `containers=vllm-nemotron120b tabbyapi-ornith122b`（**atom1 / atom2 は従来どおり**）
+  未設定 → `containers=vllm-nemotron120b tabbyapi-ornith122b`（**urd / atom2 は従来どおり**）
 - 本機実測: acpitz zone は存在せず（`/sys/class/thermal/thermal_zone*` が空 = `a=0`）、
   `nvidia-smi --query-gpu=temperature.gpu` = **34℃**、`docker ps` は 0 件（modelctl 運用で
   対象コンテナ名自体が存在しない）
@@ -4030,7 +4030,7 @@ journalctl -u thermal-guard --no-pager | tail -5
 
 - `bash -n api/install_service.sh` 通過
 - 分岐の模擬実行（`IS_WSL` × `DGXUTIL_THERMAL` の 6 通り）:
-  `IS_WSL=0` は未指定→`enabled=1 monitor=0` / `=0`→`0/0` / `=1`→`1/0`（**atom1 / atom2 は従来どおり**）、
+  `IS_WSL=0` は未指定→`enabled=1 monitor=0` / `=0`→`0/0` / `=1`→`1/0`（**urd / atom2 は従来どおり**）、
   `IS_WSL=1` は未指定→`0/0` / `=0`→`0/0` / **`=1`→`1/1`**（監視専ら）
 - 生成 unit の検証: `Environment=THERMAL_CONTAINERS=` / `Environment=THERMAL_MODE=clock` が
   `[Service]`（12 行 `ExecStart` の直後、48 行 `[Install]` より前）に入り、
@@ -4063,7 +4063,7 @@ curl -s localhost:8090/api/thermal    # {"enabled":false} に戻る
 
 ## GPU クロック ゲージのサブ行を「最大 <HW 上限> MHz」にする（2026-10-30 / 本機依頼）
 
-**背景**: 同日に atom1 が「`実 <現在値> / 最大 <HW上限> MHz`」を「`最大 <実測値> MHz`」へ簡略化
+**背景**: 同日に urd が「`実 <現在値> / 最大 <HW上限> MHz`」を「`最大 <実測値> MHz`」へ簡略化
 した（2026-10-30 節）。Whitebear2026-WSL2 で運用中にサブ行が `最大 882 MHz` と表示されたが、
 これは `nvidia-smi -q -d CLOCK` の **Clocks（実測 SM）** の値で、「最大」の語と合わない。
 運用者依頼で **Max Clocks（= `clocks.max.sm`）** を表示するよう戻した。
@@ -4088,7 +4088,7 @@ curl -s localhost:8090/api/thermal    # {"enabled":false} に戻る
   半円中央値は `<div class="gval">1245<span class="unit">MHz</span>` と実測値のまま
 - 回帰なし: DISK ゲージは `上限 7 GB/s`（WSL 分岐）を維持、NW は `上限 10 Gbps`
 
-**留意**: 実測値の常時表示は無くなる（実値は半円中央値とツールチップで見る）。atom1 の
+**留意**: 実測値の常時表示は無くなる（実値は半円中央値とツールチップで見る）。urd の
 2026-10-30 実装メモ（「最大 = 実測値」）は履歴として残るが、このコミット以降の表示は HW 上限。
 
 ## vLLM 状態表示「稼働中（推論中）」を「推論中」(緑) に（2026-10-30 / 本機依頼）
@@ -4107,7 +4107,7 @@ curl -s localhost:8090/api/thermal    # {"enabled":false} に戻る
 - 「切替中…」「停止中…」の `hot`（赤）は据え置き。2026-10-28 節（busy 導入時）の
   「稼働中（推論中）」表記は履歴として残る
 
-**検証**（本機 atom1、2026-10-30 / headless Chrome + CDP `/tmp/cdp_status_check.py`）:
+**検証**（本機 urd、2026-10-30 / headless Chrome + CDP `/tmp/cdp_status_check.py`）:
 
 - `renderVllm()` に 3 パターンを注入した実測 — `health=true` →「稼働中」`v up`
   `rgb(230,237,243)` / `busy=true` →「推論中」`v ok` `rgb(63,185,80)`（=`--green`）/
@@ -4117,7 +4117,7 @@ curl -s localhost:8090/api/thermal    # {"enabled":false} に戻る
 
 ## SGLang → TabbyAPI 切替で prefill/decode が消えた（エンジン種別キャッシュの last 残留）（2026-11-01 / 本機調査）
 
-**症状**（本機 atom1、2026-11-01 08:03 頃）: 稼働モデルを SGLang 系 (`nanbeige43-33b-fp8`) から
+**症状**（本機 urd、2026-11-01 08:03 頃）: 稼働モデルを SGLang 系 (`nanbeige43-33b-fp8`) から
 TabbyAPI (`qwen38flashnextexl3_4p05` / `tabbyapi-flashnext-4p05` :8016) へ切り替えたところ、
 モデルタブの vLLM 行と情報カードの **`prefill` / `decode` が `-` のまま更新されない**
 （`実行/待機` `KVCache` `E2E` `TTFT` もすべて `-`）。
@@ -4169,7 +4169,7 @@ if c["base"] != base:
 同一 base（同一コンテナ）の混雑時 stale-while-revalidate は従来どおり維持される
 （2026-10-28 の「混雑時にプロブを払わない」緩和は失わない）。
 
-**検証**（本機 atom1、2026-11-01。稼働中の LLM には触れず HTTP 読み取りのみ）
+**検証**（本機 urd、2026-11-01。稼働中の LLM には触れず HTTP 読み取りのみ）
 
 - 修正後: `last="sglang"` + `base=:8005` の状態から :8016 を判定 → `kind=tabby`、2 回目も
   `tabby`（成功 120 秒キャッシュ）。`_tabbyapi_metrics()` は
@@ -4196,7 +4196,7 @@ curl -s localhost:8080/api/vllm/status | python3 -c "import json,sys; print(json
 
 **push**: 2026-11-01 に `git pull --rebase origin main`（Whitebear2026-WSL2 の `709fa47`
 RAG embedding 化を取り込み。**衝突なし** — 本機変更は `api/vllm.py:_engine_kind()` と README）
-ののち `git push origin main`。atom1 / atom2 への反映は各環境で実施する（`git pull --ff-only
+ののち `git push origin main`。urd / atom2 への反映は各環境で実施する（`git pull --ff-only
 origin main` → Docker 系は `sudo systemctl restart dgx-spark-api`。WSL2 の modelctl 経路は
 `profile` の `engine` で種別を決めるため本バグ無関係で、反映は任意）
 
@@ -4217,7 +4217,7 @@ origin main` → Docker 系は `sudo systemctl restart dgx-spark-api`。WSL2 の
 - atom2 は本バグの発症条件（`/metrics` が常に 404 の TabbyAPI を compose 経路で稼働）を満たさないため
   **予防的反映**。Whitebear2026-WSL2 は modelctl 経路（`profile.engine` 判定）なので引き続き反映任意
 
-## CPU 群と GPU 群を分けた段に改訂（2026-11-01 / 本機 = WhitebearATOM1 のみ）
+## CPU 群と GPU 群を分けた段に改訂（2026-11-01 / 本機 = Urd のみ）
 
 ### きっかけ
 
@@ -4309,7 +4309,7 @@ groups の発動時は `クロック制限 GPU 1000MHz / CPU 2400MHz (CPU 94℃)
 
 ### 反映（root 作業）
 
-**2026-11-06 に atom1 で実施済み**。初回は `tee` が親ディレクトリを作らないため
+**2026-11-06 に urd で実施済み**。初回は `tee` が親ディレクトリを作らないため
 `tee: .../groups.conf: そのようなファイルやディレクトリはありません` で失敗し（service は
 従来モードで再起動されるだけ）、`sudo mkdir -p` が必須（実機確認済み）。
 
@@ -4405,7 +4405,7 @@ state に `"groups":true` / `"model_running":1`、CPU policy 全 policy が最�
 `api/` 変更（config / vllm / rag / main）のため `sudo systemctl restart dgx-spark-api` を実施。
 フロントは静的配信なので反映後のページは次回アクセスで最新（no-cache により自動）。
 
-**atom1 (WhitebearATOM1) 反映（2026-11-03）**: `git pull --ff-only origin main`（a8f46cb → f0b548b、
+**urd (Urd) 反映（2026-11-03）**: `git pull --ff-only origin main`（a8f46cb → f0b548b、
 fast-forward、1 コミット）+ `sudo systemctl restart dgx-spark-api`（04:31:56 JST）。実測: `GET /` は
 `Cache-Control: no-cache` / `ETag` ヘッダ付き 200、注入 `PAGE_ETAG` が `/api/page-version` と一致、
 `__PAGE_ETAG__` リテラルは防御チェック 1 箇所のみ残存、`/api/vllm/status` の `last_active =
@@ -4429,7 +4429,7 @@ stale 判定を通過する）、`~/.dgxsparkutil/last_active.json` 正常書き
 汎用化するなら `PORT="${PORT:-8080}"` 化が要る（未実施）。
 **もう一つの制約（2026-11-09 / atom2 実測）**: `systemctl restart` は**同期ブロック**するため、unit の CGroup に `switch_models.sh` / `docker logs --follow` の残骸が残っていると、stop の `final-sigterm` 待ち（既定 `TimeoutStopSec=90s`）がスクリプト全体に効いて、呼び出し側の 30 秒制限で kill されることがある。本機は systemd drop-in で `TimeoutStopSec=15` を適用済み（詳細は末尾「dgx-spark-api 再起動の stop 停滞対策」節）
 
-## サーマルガード表示の短縮: インジケータ短記法とGPUクロックタイル最下行の取得値固定 (2026-11-06 / 本機 = WhitebearATOM1)
+## サーマルガード表示の短縮: インジケータ短記法とGPUクロックタイル最下行の取得値固定 (2026-11-06 / 本機 = Urd)
 
 **背景**: サーマルガード発動中のヘッダインジケータが長文で折り返し、レイアウトがずれる
 (groups モード: `クロック制限 GPU 1000MHz / CPU 2400MHz (CPU 94℃)`)。GPU クロックタイルの
@@ -4451,7 +4451,7 @@ stale 判定を通過する）、`~/.dgxsparkutil/last_active.json` 正常書き
   (`tuneGauge()` + `thermalClockLockMhz()`)、半円内の中央値は実測クロックのまま、
   統合時系列の 100% 基準は不変
 
-**検証**（本機 atom1 / `uvx nodeenv` の node 20。`index.html` から実コードを抽出して実行）:
+**検証**（本機 urd / `uvx nodeenv` の node 20。`index.html` から実コードを抽出して実行）:
 
 - `thermalState()` 10 ケース — groups GPU/CPU × high/crit、両方発動、従来 CPU 側 / GPU 側、
   power 不変、解除 / unit 停止 = null → 全 PASS
@@ -4703,7 +4703,7 @@ ggml-org 公式 **BF16** 2 ファイル 19.09GB × `/v1/systemone` 専用・**po
 なお A/B ベンチ（WSL vs Atom2・精度 maxΔ 0.0009 / prefill 4.4〜5.5 倍）の記録は
 `~/llm/clef/bench/2026-11-22-ab-atom2/`。WSL 側の詳細は `~/llm/clef/README.md`。
 
-## Qwen3-Coder-Next と Ripple-65B Preview の追加 (6 プロファイル) への追従 (2026-11-09 / 本機 = WhitebearATOM1)
+## Qwen3-Coder-Next と Ripple-65B Preview の追加 (6 プロファイル) への追従 (2026-11-09 / 本機 = Urd)
 
 **背景**: `~/llm/compose` 側に 2026-11-07 の Qwen3-Coder-Next（EXL3 6.0bpw・8020 / NVFP4-GB10・8021）と
 2026-11-09 の Ripple-65B Preview（SGLang・8022 / SGLang+DFlash2・8023 / TabbyAPI EXL3・8026 /
@@ -4768,7 +4768,7 @@ TabbyAPI 系 3 件は `command` が `main.py --host 0.0.0.0 --port 5000` のみ�
 
 反映後の実測（ポート 8080）:
 - `GET /api/vllm/cline` → `context_recommended / context_max 1048576`・`temperature 1.0`・
-  `base_url=http://WhitebearATOM1.local:8020/v1/`・`model_id=qwen3_coder_next_exl3_6bpw`
+  `base_url=http://urd.local:8020/v1/`・`model_id=qwen3_coder_next_exl3_6bpw`
   （**修正前は `context_* = null`・`temperature 0.6` だった**）
 - `GET /api/vllm/status` → `containers 27`・`active=qwen3codernext_exl3`・`health true`・
   `busy false`・`uptime 00:15:55`（再起動を跨いで連続）、TabbyAPI メトリクス 5 キー維持
@@ -4793,11 +4793,11 @@ atom2 / Whitebear2026 には本機固有のモデル（当機 compose の 6 プ�
 
 **Ripple 系の運用メモ（compose 側の制約）**: `ripplea` / `ripplead` は重み 53.3 GiB +
 DFlash2 draft 7.5 GiB + KV 17 GiB で `--mem-fraction-static 0.78`。**RAG embedding（約 12 GiB）を
-停止してから起動する**こと。atom1 は `exclusive_llm_rag = false` なので DGXSparkUtil 側の
+停止してから起動する**こと。urd は `exclusive_llm_rag = false` なので DGXSparkUtil 側の
 排他警告は出ない（compose コメント側の運用前提）。
 
 
-## GPU クロックの 100% 基準: ゲージは最下行と一致・線グラフは記録上の最大値に (2026-11-09 / 本機 = WhitebearATOM1)
+## GPU クロックの 100% 基準: ゲージは最下行と一致・線グラフは記録上の最大値に (2026-11-09 / 本機 = Urd)
 
 運用者要望 2 件を `front/index.html` のみで解消した（静的配信なので **API 再起動不要**、ブラウザリロードで反映）。
 
@@ -4835,7 +4835,7 @@ DFlash2 draft 7.5 GiB + KV 17 GiB で `--mem-fraction-static 0.78`。**RAG embed
 - atom2 (R9700) / Whitebear2026 (WSL2 RTX 5090) は `memory_mode=discrete` で `gpu_clock_max_mhz` を返すため、ゲージは従来どおり実測 HW 上限（2350 / 3090 MHz）基準。線グラフのみ記録上の最大値基準に変わる。**front のみの反映なので `git pull` 後はブラウザリロードで有効**
 
 
-## 線グラフのツールチップをラベルに書かれた単位の値に (2026-11-09 / 本機 = WhitebearATOM1)
+## 線グラフのツールチップをラベルに書かれた単位の値に (2026-11-09 / 本機 = Urd)
 
 **質問**: 二段目の時系列グラフでホバーすると `GPU MHz: 92.946` と出る。これは % なのか？ MHz 値にしてほしい
 
@@ -4866,7 +4866,7 @@ DFlash2 draft 7.5 GiB + KV 17 GiB で `--mem-fraction-static 0.78`。**RAG embed
 **headless Chrome 起動時の注意（`.clinerules/09.chrome.md`）**: ログインキーリングにアクセスさせないため `--password-store=basic` を付ける。今回の検証起動でも付け、keyring 関連のログは 0 件を確認した。
 
 
-## 線グラフの GPU クロック 100% 基準を HW 上限 (clocks.max.sm) に統一 (2026-11-09 / 本機 = WhitebearATOM1)
+## 線グラフの GPU クロック 100% 基準を HW 上限 (clocks.max.sm) に統一 (2026-11-09 / 本機 = Urd)
 
 **指摘**: 二段目の最上部を走る灰色の線（GPU MHz）が 90% 超に見える。半円ゲージの下部「最大 3003 MHz」は `nvidia-smi -q -d CLOCK` の Max Clocks。実測 2398 MHz なら 79.9% のはずで割合が合わない — **記録上の最大値の取得元は Max Clocks ではないのか？**
 
@@ -4921,7 +4921,7 @@ atom2 (R9700 2350 MHz) / Whitebear2026 (WSL2 RTX 5090 3090 MHz) は `discrete` �
 2. **残骸が生まれる理由**: `~/LLM/compose/switch_models.sh` の `cleanup()`（`trap cleanup EXIT INT TERM`）が `wait "${DOCKER_LOG_PID}"` を**無制限**で待つ。`kill` 後も子が死なないため cleanup ごと固まり、スクリプトは「[3/3] 切り替え完了」を出力済みなのに終了できない
 3. **90 秒待たされる理由**: `KillMode` が既定の `control-group`（全プロセスの終了待ち）。本機の実 unit `/etc/systemd/system/dgx-spark-api.service` には `KillMode` / `LimitNOFILE` 行が**存在しない** — 現行テンプレートは `KillMode=control-group` を書き出すため、**本機の unit は現行版で再レンダリングされていない（drift）**。`api/install_service.env` も本機には無い（= `PORT=8080` / control-group 相当の既定）
 
-- **`KillMode=process` は不正解**: `KILL_MODE` は `modelctl` (WSL) 専用（「管理対象モード」前の設計メモのとおり WSL は cgroup 内でモデルサーバーを起動するため必要）。atom1 / atom2 はモデルが dockerd の cgroup なので `control-group` のままが設計。`process` にすると上記の残骸が再起動のたびに**掃除されず溜まり続ける**
+- **`KillMode=process` は不正解**: `KILL_MODE` は `modelctl` (WSL) 専用（「管理対象モード」前の設計メモのとおり WSL は cgroup 内でモデルサーバーを起動するため必要）。urd / atom2 はモデルが dockerd の cgroup なので `control-group` のままが設計。`process` にすると上記の残骸が再起動のたびに**掃除されず溜まり続ける**
 - **`install_service.sh` の再実行での解消は行わない**: 本機は `install_service.env` が無いため、再実行すると `DGXUTIL_THERMAL` 未指定扱いで **thermal-guard が外れるリスク**がある（`KillMode` 行の欠落解消は drop-in で代替済み）
 
 ### 対応 1（本機・恒久）: systemd drop-in で `TimeoutStopSec=15`
@@ -4967,7 +4967,7 @@ sudo rm -rf /etc/systemd/system/dgx-spark-api.service.d && sudo systemctl daemon
 cd ~/LLM/compose && cp -a switch_models.sh.bak-20261109 switch_models.sh
 ```
 
-**他機への示唆**: atom1 も compose 環境で `switch_models.sh` を使うため同じ残骸・停滞が起きうる（`KILL_MODE=control-group`）。本節の 2 対応はどちらも git 管理外（systemd の drop-in と `~/LLM/compose/`）なので、他機で踏む場合は同手順を適用する
+**他機への示唆**: urd も compose 環境で `switch_models.sh` を使うため同じ残骸・停滞が起きうる（`KILL_MODE=control-group`）。本節の 2 対応はどちらも git 管理外（systemd の drop-in と `~/LLM/compose/`）なので、他機で踏む場合は同手順を適用する
 
 ## WSL の CPU 温度を Windows ホストの LibreHardwareMonitor から取得 (2026-11-11 / 本機 = Whitebear2026-WSL)
 
@@ -5178,9 +5178,9 @@ sudo bash ~/LLM/compose/switch_guard.sh old
 `analyze_cap.sh <csv>`（段切替回数と実効電力の要約） / `fan_load.py`（hipfire 負荷） /
 `fan_ab_test.sh`（ケースファン A/B/C。風量案の否定に使用）
 
-**他機への示唆**: atom1 (GB10) は **clock モード**で `want_w()` を通らないため本変更の影響なし。
+**他機への示唆**: urd (GB10) は **clock モード**で `want_w()` を通らないため本変更の影響なし。
 GB10 は acpitz 104℃ で本体が落ちるので、**同じ理屈で閾値を上げるのは不可**
-（atom1 は 2026-11-01 節の CPU 群 / GPU 群分割で既に 88/93℃ 運用）。
+（urd は 2026-11-01 節の CPU 群 / GPU 群分割で既に 88/93℃ 運用）。
 R9700 を積む他機では、`power1_cap` の段が 1 本の閾値 + 時間抑止だけだと同じ発振が起きる。
 `THERMAL_POWER_HYST_C` / `RELEASE_SECS` は unit の Environment で調整可能。
 
@@ -5284,7 +5284,7 @@ thermal_guard.sh: 398: [: Illegal number: 34.90
 行番号がずれただけで、このバグ自体はそれ以前から WSL に入っていた**）
 
 **原因**: 本機 WSL2 (RTX 5090) の `nvidia-smi --query-gpu=temperature.gpu` は
-**小数付き文字列**を返す（実測 `34.80` / `36.00`。GB10 = atom1 は整数）。
+**小数付き文字列**を返す（実測 `34.80` / `36.00`。GB10 = urd は整数）。
 `thermal_guard.sh` は `#!/bin/sh`（= dash）で動くため、
 ```sh
 g="$(gpu_query temperature.gpu)"     # "34.90"
@@ -5313,7 +5313,7 @@ WSL2 は `/sys/class/thermal` が空で acpitz が無いので `t=0` 固定に�
   - `gpu_group_max_c()`（groups モードの GPU 側）の同じ箇所
   - どちらも不要になった `[ -n "$g" ] || g=0` を削除（`int_c` が肩代わり）
 - amdgpu (atom2 / power モード) は `temp*_input` のミリ単位整数を `/1000` しているため
-  **小数は発生し得ない** → 無変更。GB10 (atom1) も整数なので挙動は従来と同一
+  **小数は発生し得ない** → 無変更。GB10 (urd) も整数なので挙動は従来と同一
 
 ### 検証 (2026-11-12 実機)
 
@@ -5347,9 +5347,9 @@ sleep 5 && cat /run/thermal/state                          # temp_c が gpu_c �
 **注意**: dash は実行中のスクリプトをバイトオフセットで読み進めるため、稼働中の
 `thermal_guard.sh` を編集したら**必ず再起動**する（しないとずれた位置から読み続ける）。
 
-## 2026-11-12 更新の atom1 反映: int_c は GB10 で恒等・api 側の追加は wsl / maya 専用 (2026-11-12 / 本機 = WhitebearATOM1)
+## 2026-11-12 更新の urd 反映: int_c は GB10 で恒等・api 側の追加は wsl / maya 専用 (2026-11-12 / 本機 = Urd)
 
-Whitebear2026 (WSL2) と atom2 で入った 2026-11-11 / 12 の更新を本機 (atom1 / GB10) に反映した。
+Whitebear2026 (WSL2) と atom2 で入った 2026-11-11 / 12 の更新を本機 (urd / GB10) に反映した。
 **コード変更は 7 ファイルあるが、本機の構成（GB10 = clock + groups モード / `backend=compose`）には
 すべて実質無影響**と解析で確認し、稼働サービス 2 件の再起動のみが実作業だった。
 
@@ -5378,7 +5378,7 @@ git status -sb                      # ## main...origin/main（ahead/behind な�
 
 ### 本機への影響解析（実測で裏取り）
 
-| 変更 | 本機 (GB10 / atom1) への影響 |
+| 変更 | 本機 (GB10 / urd) への影響 |
 |---|---|
 | `thermal_guard.sh` の `int_c()` | `nvidia-smi --query-gpu=temperature.gpu` は本機 **`38`（整数）** → 四捨五入は恒等変換で**挙動不変**。GB10 は小数を返さない（小数は RTX 5090 / WSL2 のみ） |
 | `thermal_guard.sh` の `want_w()` 第 2 引数・`HIGH_LOW_C` / `CRIT_LOW_C` | **clock モードは `want_w()` を通らない**（コミットメッセージ明記）→ 無影響。`THERMAL_POWER_*` は本機未使用 |
@@ -5495,7 +5495,7 @@ stop は即完了**したため発症していない。発症時に atom2 節の
 
 ## 2026-11-12 更新の atom2 反映: int_c は power モードで未到達・maya / LHM 系は wsl 専用 (2026-11-12 / 本機 = WhitebearATOM2)
 
-Whitebear2026 (WSL2) と atom1 で入った 2026-11-12 の更新を本機 (atom2 / R9700) に反映した。
+Whitebear2026 (WSL2) と urd で入った 2026-11-12 の更新を本機 (atom2 / R9700) に反映した。
 **コード変更は 3 ファイルあるが、本機の構成（amdgpu = power モード / `backend=compose`）にはすべて
 実質無影響**と解析 + 実測で確認し、稼働サービス 2 件の再起動のみが実作業だった。
 
@@ -5508,7 +5508,7 @@ Whitebear2026 (WSL2) と atom1 で入った 2026-11-12 の更新を本機 (atom2
 | `29a8d3b` | `int_c()` 追加（`nvidia-smi` の小数温度で dash が `Illegal number`、判定温度が常に 0） | Whitebear2026 |
 | `ec7d5b2` | Maya の prefill/decode 空欄修正（`_maya_metrics()` 新設 / `wsl_modelctl_bridge.sh` の engine 表に `maya` / `strataD4`） | Whitebear2026 |
 | `3021bf0` | `origin/main` マージ | — |
-| `7879623` / `65ba0c1` | README（WSL の `RuntimeDirectory` 注記 / atom1 反映記録） | Whitebear2026 / atom1 |
+| `7879623` / `65ba0c1` | README（WSL の `RuntimeDirectory` 注記 / urd 反映記録） | Whitebear2026 / urd |
 
 本機 HEAD は自機の段発振ヒステリシス `834e476` + 記録 `2a55fcd`（2026-11-12 08:22）までで、
 **その 2 つが今回の pull 対象外（先行して自機実装済み）**だったため、差分は上記 5 コミットだけだった。
@@ -5898,7 +5898,7 @@ strata 系 9 モード化で list 自体も重くなっていた（モード毎�
 `model-ctl.sh` のモード毎サブプロセス（strata の config JSON を読む `python3 -c` など）。
 20 モードに増えたため list 最適化（バッチ化・python 起動の集約）は別途の価値あり。
 
-## prefill 速度が「完了バースト ÷ ポーリング間隔」で過大表示 (2026-11-25 / 本機 = WhitebearATOM1)
+## prefill 速度が「完了バースト ÷ ポーリング間隔」で過大表示 (2026-11-25 / 本機 = Urd)
 > **2026-11-25 に atom2 側にも反映済み**: 本機 WhitebearATOM2 にも反映し、hipfire 実測で新方式の値が真値と一致することを検証した（末尾「2026-11-25 更新の atom2 反映」節）。本節のエンジン（TensorFold / Hibana / vLLM / SGLang）は atom2 で稼働中コンテナなし。
 
 
@@ -5934,7 +5934,7 @@ strata 系 9 モード化で list 自体も重くなっていた（モード毎�
   元から瞬时ゲージ・秒カウンタ・ログ実測 T/s を使っており対象外
   （**ただし TabbyAPI はこの「対象外」判定が甘かった**: ログ実測 T/s を使っているが、
   総 prompt トークンを new 分の秒で割っており 2026-12-02 に別修正 →
-  [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)）
+  [TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--urd)）
 - 分子から `prompt_tokens_cached_total` を減算（キャッシュ命中は prefill 作業ではない。
   本機実測: 10,560 tok 中 8,192 tok が命中、実 prefill 2,368 tok ÷ 2.18 s = 1,088 T/s）
 - TensorFold の `prefill_busy_seconds_total` は使わない: idle unload (`engine_parked`) で
@@ -5988,7 +5988,7 @@ strata 系 9 モード化で list 自体も重くなっていた（モード毎�
 - TensorFold native / vLLM / SGLang のログ解析（`ttft=` / `Avg prompt throughput` /
   `input throughput (token/s)` を直接読む）は未実装
 
-## Hibana (flashnexthibana / port 8033) の prefill/decode: 秒カウンタが皆無な場合の組み立て (2026-11-25 / 本機 = WhitebearATOM1)
+## Hibana (flashnexthibana / port 8033) の prefill/decode: 秒カウンタが皆無な場合の組み立て (2026-11-25 / 本機 = Urd)
 
 **実測した /metrics 全系列**（HELP/TYPE 行の無い素の `name value` 形式）:
 `admitted / finished / cancelled / retractions / rejected / prefill_chunks /
@@ -6042,24 +6042,24 @@ TTFT は `/metrics` の `ttft_p50 / ttft_p95 / ttft_window_count`、TPOT 相当�
 出すため、キャッシュ命中で速いリクエストは過小になる。オーダー一致・0 落ちなし・
 クライアント間一致を優先した（TensorFold のような完了バースト過大は出ない）。
 
-## atom1 / atom2 / WSL の三構成共有と modelctl の適用範囲 (2026-11-25 / 本機 = WhitebearATOM1)
+## urd / atom2 / WSL の三構成共有と modelctl の適用範囲 (2026-11-25 / 本機 = Urd)
 
-DGXSparkUtil は atom1 / atom2 / WSL の三構成で共有される。`modelctl` 周りは **WSL 固有の
-ロジック**であり、atom1 で無効なのは正常:
+DGXSparkUtil は urd / atom2 / WSL の三構成で共有される。`modelctl` 周りは **WSL 固有の
+ロジック**であり、urd で無効なのは正常:
 
 - `modelctl.available()` は `config.MODEL_CTL`（環境変数 `DGXUTIL_MODEL_CTL` か
-  `dgxspark.yaml` の `model_ctl`）が空 Path なので atom1 では **False**、`profiles()` は
+  `dgxspark.yaml` の `model_ctl`）が空 Path なので urd では **False**、`profiles()` は
   `[]`、`/api/vllm/status` の `engine` は `{}`。`_modelctl_metrics()`（`modelctl.read_log_text`
   経由のログ読み）は modelctl の `running_profile` 経由でのみ通る **WSL 専用経路**なので、
-  atom1 ではそもそも通らない
-- atom1 / atom2 のログ解析は **docker logs 経路**。`_tabbyapi_metrics()` は `log_text=None`
-  なら docker logs を読む（docstring 明記「従来動作 = atom1 / atom2」）。WSL はコンテナを
+  urd ではそもそも通らない
+- urd / atom2 のログ解析は **docker logs 経路**。`_tabbyapi_metrics()` は `log_text=None`
+  なら docker logs を読む（docstring 明記「従来動作 = urd / atom2」）。WSL はコンテナを
   立てないため、呼び出し側 (`_modelctl_metrics`) がログファイル末尾を渡す
-- `_llamacpp_log_metrics()` は WSL の llamacpp モード専用。atom1 の llama.cpp
+- `_llamacpp_log_metrics()` は WSL の llamacpp モード専用。urd の llama.cpp
   （`llama-qwen38-*` / `llama-muse-glimmer` コンテナ）は `/metrics` ゲージの
   `_llamacpp_metrics()` を使う
-- Strata は atom1 にコンテナが存在しない（`docker ps -a` に strata なし）= WSL 専用モード
-- **Hibana も atom1 の docker コンテナ `hibana-flashnext`**。`docker logs hibana-flashnext` を
+- Strata は urd にコンテナが存在しない（`docker ps -a` に strata なし）= WSL 専用モード
+- **Hibana も urd の docker コンテナ `hibana-flashnext`**。`docker logs hibana-flashnext` を
   直接読める（2026-11-25 実測: **83 行で起動ログのみ** — `weights loaded in 38s, 53.0 GiB
   allocated` → graph capture 群 → `warmup done` → `ssd tier: 9 stored prefixes` →
   `serving on http://0.0.0.0:8033` で終わり、**リクエスト統計は 1 行も出ない**）。
@@ -6068,15 +6068,15 @@ DGXSparkUtil は atom1 / atom2 / WSL の三構成で共有される。`modelctl`
 
 ## 2026-11-25 更新の atom2 反映: prefill/decode「割る量を dt にしない」方式と hipfire 検証で一致 (2026-11-25 / 本機 = WhitebearATOM2)
 
-atom1 (WhitebearATOM1) が出した 2026-11-25 の更新一式 (`75f761a` → `506fc84` = 14 コミット) を本機 (atom2 / R9700) に反映した。実作業は **稼働サービス 2 件の再起動のみ**で、hipfire の実測で新方式の値が真値と一致していることを確認した。
+urd (Urd) が出した 2026-11-25 の更新一式 (`75f761a` → `506fc84` = 14 コミット) を本機 (atom2 / R9700) に反映した。実作業は **稼働サービス 2 件の再起動のみ**で、hipfire の実測で新方式の値が真値と一致していることを確認した。
 
 ### 反映対象（主要コード変更と本機への影響）
 
 | コミット | 内容 | 本機への影響 |
 |---|---|---|
 | `506fc84` | prefill/decode を「累計トークン ÷ 累計秒」方式へ（vLLM / SGLang / TensorFold / Hibana）。dt 基準は `/metrics` 本文取得時刻 (`_metrics_ts`)。キャッシュ命中トークンは分子から減算 | `vllm.py` 本体の一般ロジック。本機の compose 経路（vllm / sglang / hipfire）も同じコードを通る |
-| `51c4a2d` / `4eb5d0b` / `9399eb1` | TensorFold native / Hibana のエンジン判定・メトリクス・thermal 対象追加、prev 共有と 0.0 / null 修正 | atom1 固有コンテナ向け。エンジン判定部のみ compose 経路と共通 |
-| `7998d6a` / `6c05f17` / `f4c3cb6` / `4f2c97f` | CLINE_MODEL_TABLE（qwen38tfm4/m8、strataI2）と thermal 対象コンテナ名、ドキュメント | 表の atom1 モデルエントリは本機では無害（表示対象外） |
+| `51c4a2d` / `4eb5d0b` / `9399eb1` | TensorFold native / Hibana のエンジン判定・メトリクス・thermal 対象追加、prev 共有と 0.0 / null 修正 | urd 固有コンテナ向け。エンジン判定部のみ compose 経路と共通 |
+| `7998d6a` / `6c05f17` / `f4c3cb6` / `4f2c97f` | CLINE_MODEL_TABLE（qwen38tfm4/m8、strataI2）と thermal 対象コンテナ名、ドキュメント | 表の urd モデルエントリは本機では無害（表示対象外） |
 | `9290c37` | `modelctl.py` の `_TTL_S` 1.5→5 s と active uptime 再利用（front 9 s abort でのヘッダ/モデルタブ空白化の修正） | WSL ブリッジ経路のみ。本機の compose には無影響 |
 | `5610976` / `40345e8` / `e21236a` | strataI2（wsl modelctl） | WSL 専用 |
 | `2762ed9` / `50fc488` | README のみ | — |
@@ -6104,9 +6104,9 @@ thermal-guard 再起動ログは `mode=power high=85 crit=95 caps=300/250/210W r
 ### 補足
 
 - 節の本体エンジン（TensorFold / Hibana / vLLM / SGLang）は本機で稼働中のコンテナがなく、実測できたのは hipfire のみ。hipfire 経路自体は従来どおり histogram 差分方式で、その値が真値と一致していることを確認した
-- `thermal_guard.sh` の既定コンテナリスト（hibana / tensorfold 追加）は atom1 の clock モード向け。本機の power モードではコンテナリストは発動判定に使われない（変更前から同じ）
+- `thermal_guard.sh` の既定コンテナリスト（hibana / tensorfold 追加）は urd の clock モード向け。本機の power モードではコンテナリストは発動判定に使われない（変更前から同じ）
 
-## flashnexthibana の最大出力トークン: 出力単独の上限は無く 262,144 − prompt (2026-11-25 / 本機 = WhitebearATOM1)
+## flashnexthibana の最大出力トークン: 出力単独の上限は無く 262,144 − prompt (2026-11-25 / 本機 = Urd)
 
 - **受理条件は 1 本だけ**。`hibana/engine/executor.py:275` が
   `len(prompt_ids) + params.max_new_tokens > self.max_context` を弾く。`SamplingParams.validate()` は
@@ -6133,7 +6133,7 @@ thermal-guard 再起動ログは `mode=power high=85 crit=95 caps=300/250/210W r
 
 ## 2026-11-25 更新の WSL 反映: prefill/decode 正確性向上を本機 Whitebear2026-WSL へ反映（strataq3 稼働中）
 
-atom1 / atom2 側で入った prefill/decode 正確性向上（`51c4a2d` / `4eb5d0b` / `9399eb1` / `506fc84`）を
+urd / atom2 側で入った prefill/decode 正確性向上（`51c4a2d` / `4eb5d0b` / `9399eb1` / `506fc84`）を
 本 WSL 環境（Whitebear2026-WSL）にも反映した。ff-merge は `50fc488 → 72bf944`（fast-forward、
 `README 220 / thermal_guard 6 / vllm 409` 行変更、作業ツリークリーン）。
 
@@ -6197,7 +6197,7 @@ clef 分岐と同じ方針。cached_total は prompt_tokens_total より大き�
 フォールバックする。どちらも「dt で割らない」正しい値。修正前は prefill=0.0 継続だった。
 
 注: この strata 累计比フォールバック（`_strata_metrics` 内）は本 WSL 環境固有の修正で、
-リモート（atom1 / atom2）には存在しない。将来 pull 時に `_strata_metrics` 周辺が衝突しうる
+リモート（urd / atom2）には存在しない。将来 pull 時に `_strata_metrics` 周辺が衝突しうる
 ため、その場合は累计比フォールバック側を残して解消する。
 
 ### 教訓
@@ -6212,7 +6212,7 @@ clef 分岐と同じ方針。cached_total は prompt_tokens_total より大き�
   WSL の exllama / tabby 系ログ解析も同じ関数 (`_tabbyapi_metrics`) を通るため、本機修正が
   そのまま効く。
 
-## Qwen3.8-27B hermes (qwen38hermes / port 8035) 反映と llama.cpp `--metrics` の prefill/decode (2026-11-26 / 本機 = WhitebearATOM1)
+## Qwen3.8-27B hermes (qwen38hermes / port 8035) 反映と llama.cpp `--metrics` の prefill/decode (2026-11-26 / 本機 = Urd)
 
 - **追加したプロファイルは 3 個**（`api/vllm.py` の `CLINE_MODEL_TABLE`）:
   `qwen38hermes`（iMatrix NVFP4 15.95 GiB + hermes LoRA F16 0.30 GiB）/ `qwen38hermesq4`（UD-Q4_K_XL）/
@@ -6276,7 +6276,7 @@ clef 分岐と同じ方針。cached_total は prompt_tokens_total より大き�
   リクエストを挟んでも 99.7%）。対策はクライアント側でツール定義の固定
   （順序・集合・説明・capability ゲート由来の増減を止める）
 
-## 2026-11-27 の atom1 反映: 35 モード削除でプロファイル 3 件・`CLINE_MODEL_TABLE` 10 キー（本機 = WhitebearATOM1）
+## 2026-11-27 の urd 反映: 35 モード削除でプロファイル 3 件・`CLINE_MODEL_TABLE` 10 キー（本機 = Urd）
 
 **背景**: `~/llm` 側で 38 環境を 3 環境に整理した（`qwen38flashnextexl3_4p05` / `flashnexthibana` /
 `qwen38hermes`）。35 モードの service が `docker-compose.yml` から消え、重みとキャッシュを約 1.86T 削除した。
@@ -6333,7 +6333,7 @@ clef（8014）+ RAG embedding（8010）** の 4 つに集約され、本リポ�
   `_strata_server_metrics`、`_strata_last_metrics` を削除。`get_status()` の magn 稼働フォールバック
   と magn/strata の早期 return、`_switching_info()` の magn 判定、`get_logs()` の journalctl 分岐、
   `get_cline_config()` の `is_magn` / strata 分岐を削除。未使用になった `import shutil` を除去
-  （行数は 整理前 2875 → atom1/WSL 側の 35 モード削除 `a3573b4` 経て 2779 → 本削除で **2384**）。
+  （行数は 整理前 2875 → urd/WSL 側の 35 モード削除 `a3573b4` 経て 2779 → 本削除で **2384**）。
   `CLINE_MODEL_TABLE` は atom2 専用の `qwen38gguf` を削除（他機側も 2026-11-27 の `a3573b4` で
   同名キーを除去済み）。`strata` / `qwen38radiance` / `qwen38sglangrocm` の 3 キーは他機の
   同名プロファイル用に残っているため**保持**し、コメントで経緯を明記した
@@ -6341,7 +6341,7 @@ clef（8014）+ RAG embedding（8010）** の 4 つに集約され、本リポ�
 ### 意図的に保持した部分
 
 - **`CLINE_MODEL_TABLE` の `strata` / `qwen38radiance` / `qwen38sglangrocm`** — この表は
-  atom1 / atom2 / WSL の三構成が共有する静的フォールバックで、他機に同名プロファイルが
+  urd / atom2 / WSL の三構成が共有する静的フォールバックで、他機に同名プロファイルが
   まだ残っている。atom2 の compose から消えても表のキーは無害（front は一覧に出た
   プロファイルに対してしか引かない）ため、他機の作業を踏みしないよう保持した
 - **`sglang:*` メトリクスマッパーと `wsl_modelctl_bridge.sh` の strata 系モード**
@@ -6375,15 +6375,15 @@ sudo systemctl daemon-reload && sudo systemctl restart dgx-spark-api
 - `python3 -m py_compile` 全ファイル OK / `bash -n` 全スクリプト OK
 - `magn-headless.service` は `systemctl --user disable --now` → unit ファイル削除 →
   `daemon-reload` で消滅（`~/.config/systemd/user/` に user unit は残っていない）
-- **他機との統合**: push 前に origin/main へ rebase した。atom1 / WSL 側も 2026-11-27 の
+- **他機との統合**: push 前に origin/main へ rebase した。urd / WSL 側も 2026-11-27 の
   `a3573b4` で 35 モードを削除しており `CLINE_MODEL_TABLE` の `qwen38gguf` で重複、
-  README は atom1 側 3 節と同じ位置へ追記が重なった。いずれも**相手の内容を残したまま**
+  README は urd 側 3 節と同じ位置へ追記が重なった。いずれも**相手の内容を残したまま**
   解決している（`api/vllm.py` 1 箇所・`README.md` 2 箇所）
 
 
 ## 2026-11-27 更新の WSL 反映: 3 環境収束（swift40 / strataQ3 / clef）に合わせた modelctl 経路の縮退
 
-**対象**: 本機 = Whitebear2026-WSL（`backend=modelctl`）。**atom1 / atom2 の compose 経路は無変更**。
+**対象**: 本機 = Whitebear2026-WSL（`backend=modelctl`）。**urd / atom2 の compose 経路は無変更**。
 
 WSL 側 (`~/llm`) が 2026-11-27 に **3 環境へ収束**した（`swift40` 5001 / `strataQ3` 8080 /
 `clef` 8092）。他 17 モードは設定・エンジン・重み・Docker イメージまで削除され、
@@ -6493,7 +6493,7 @@ Strata の last-only と同じ扱いなので表示上は問題にならない�
 `api/restart_service.sh` は使わずに済んだ。
 
 
-## TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = WhitebearATOM1)
+## TabbyAPI の prefill がキャッシュ命中率ぶん過大表示 (2026-12-02 / 本機 = Urd)
 
 **症状**: モデルタブの vLLM 行で `prefill` が **28,965.8 tok/s**（同一コンテナの実測域は
 900〜1,250 T/s）。`decode` 52.9 / TTFT 1.85 / E2E 12.7 は正常。2026-11-25 の
@@ -6536,7 +6536,7 @@ KVCache・E2E・TTFT・decode は従来どおり（総トークンは KV 占有�
 **教訓**: 2026-11-25 節の表で「TabbyAPI はログ実測 T/s を使っており対象外」と書いたが、
 ログの**総トークン**と**new 分の秒**を組み合わせる誤りが残っていた。ログ解析経路
 （TabbyAPI / Strata / llama.cpp）は「同じ行の分子・分母が同一スコープか」を個別に確認する。
-## Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = WhitebearATOM1)
+## Qwen4-35B-A3B (qwen4exl3_5p13 / port 8037) 反映とサーマルガードのコンテナ名 (2026-12-05 / 本機 = Urd)
 
 `~/llm` に **Qwen4-35B-A3B**（`Qwen4MoeForConditionalGeneration`・ExLlamaV3 **v1.7.0 必須**・ネイティブ 1M）を
 2 構成で追加した。**同一ポート 8037 の排他運用**で、現用は 5.13bpw 側。モデル側の諸元・実測・判定は
@@ -6548,7 +6548,7 @@ KVCache・E2E・TTFT・decode は従来どおり（総トークンは KV 占有�
 | `qwen4exl3_5p13` | `qwen4exl3_5p13` / `tabbyapi-qwen4-5p13` | 8037 | 1048576 | EXL3 5.13bpw + `ngram_ram: true` + KV Q8 ＝ **現用** |
 
 `api/vllm.py` の変更はテーブルに 2 キーを足しただけ（`api_provider: OpenAI Compatible` /
-`base_url: http://WhitebearATOM1.local:8037/v1/` / `context_max` = `context_recommended` = 1048576 /
+`base_url: http://urd.local:8037/v1/` / `context_max` = `context_recommended` = 1048576 /
 `max_output_recommended: 8192`）。**コンテキストは YaRN 無しで 1,048,576**なので `context_max` を実値に戻した
 （YaRN 系のモードは `context_max` を絞ってきたのとは違う）。
 
@@ -6563,7 +6563,7 @@ KVCache・E2E・TTFT・decode は従来どおり（総トークンは KV 占有�
 **反映 (2026-12-05 07:04:20・`sudo systemctl restart dgx-spark-api thermal-guard`)**:
 
 ```
-GET /api/vllm/cline  → base_url http://WhitebearATOM1.local:8037/v1/ / context_max 1048576
+GET /api/vllm/cline  → base_url http://urd.local:8037/v1/ / context_max 1048576
 GET /api/vllm/status → active.profile qwen4exl3_5p13 / running true / health true
                        model_name qwen4_35b_a3b_exl3_5p13bpw / gen 68.5 T/s / TTFT 0.09 s / KV 1.2%
 thermal-guard        → PID 735033 / mode=clock groups=1（cpu zones=TSOC TS0E TS0P TS1E TS1P TUNC / gpu=TGPU）
@@ -6586,7 +6586,7 @@ thermal-guard        → PID 735033 / mode=clock groups=1（cpu zones=TSOC TS0E 
 ぶん（キャッシュ再利用 `reused` を除外した分）の実測秒**なので、分子に総トークンを置くと
 過大倍率 ≒ 1 ÷ (1 − 命中率) になる（実測 91% hit → 約 11 倍: 88,409 tok ÷ 0.61 s =
 145,028 T/s に対し真値は (88,409 − 88,003) ÷ 0.61 = 666 T/s）。2026-12-02 の TabbyAPI
-修正（[TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--whitebearatom1)）と
+修正（[TabbyAPI の prefill がキャッシュ命中率ぶん過大表示](#tabbyapi-の-prefill-がキャッシュ命中率ぶん過大表示-2026-12-02--本機--urd)）と
 「総トークンと new 分の秒の組み合わせ」という同一系統の誤り。
 
 **修正**: フォールバックを `(prompt_tokens − reused) ÷ prompt_ms` に変更。basalt 自身の
@@ -6770,7 +6770,7 @@ SHA-256 `cc61c59f…626394`）を使う。全容と品質実測は `~/llm/basalt
 `false / 0.6`、再起動後は `true / 1.0`）。`context_max` は bridge の `context_length` が優先されるため
 差異が見えにくく、気づきにくい。
 
-## clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = WhitebearATOM1)
+## clef-flash と Qwen3-VL-8B の 2 モデル併走反映 (2026-12-10 / 本機 = Urd)
 
 `~/llm` 側で **clef-flash（8036）と Qwen3-VL-8B-Instruct-FP8（8013）の 2 モデル併走**を追加した。
 GB10 は CPU/GPU 統一メモリ（121.6 GiB）なので、`~/llm` 側で両者の予算を削減した前提
@@ -6957,7 +6957,7 @@ clef の decision-only 表示（`output_modalities=["decisions"]`・context は 
 16,384）も不変。`api/vllm.py:752` の「build 11339 で検証済み」コメントは歴史的な検証記録として
 保持する。
 
-## ExLlamaV3 v1.7.2 / TabbyAPI 5c1dcef 分岐採用と sociax-rag vLLM 26.10-py3 对齐の反映 (2026-12-11 / 本機 = WhitebearATOM1)
+## ExLlamaV3 v1.7.2 / TabbyAPI 5c1dcef 分岐採用と sociax-rag vLLM 26.10-py3 对齐の反映 (2026-12-11 / 本機 = Urd)
 
 `~/llm` 側で TabbyAPI/ExLlamaV3 を **v1.7.2 + 5c1dcef**（対更新）としてビルドし、同日 A/B に基づき**分岐採用**した。
 **8037（Qwen4-35B-A3B・明示タグ `1.7.2-brotli`）は採用**（warm decode **+20〜21%**・prefill **+24〜25%**・
@@ -6985,7 +6985,7 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
 - 教訓（llm 側・共有）: 埋め込み互換テストの busy チェックは LLM コンテナ名のみを見る。**docker build の並行実行は
   GB10 統一メモリで vLLM プロファイリング Assertion を引き起こす**ため、ビルドと GPU 受け入れテストは並行させないこと。
 
-## Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = WhitebearATOM1)
+## Infernix GB10 フォーク統合: qwen38flashnextinfernix（8038）追加と infernix エンジン分岐の反映 (2026-12-11 / 本機 = Urd)
 
 `~/llm` 側で **Qwen3.8-Flash-Next（FastQ-RHT16）を Infernix GB10 フォーク
 （eugene-kamenev/Infernix-dgx-spark-gb10 @ 89497340・GB10 sm_121a ネイティブ）** でサーブする新プロファイル
@@ -7018,7 +7018,7 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
   MemAvailable は 12.8〜16.6 GB と薄いため **RAG embedding との同窓起動は不可**。
 - 再起動コマンド: `sudo systemctl restart dgx-spark-api`（vllm.py 変更時・今回実施済み）。
 
-## clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = WhitebearATOM1)
+## clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = Urd)
 
 ヘッダのモデル選択コンボボックス（`#hdr-model-select`）が compose プロファイルと RAG しか
 並べず、**併走グループ `clefvl`**（clefflash + qwen3vl の併走・2026-12-10 追加、正本は
@@ -7043,7 +7043,7 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
 - **併走非稼働**: clefvl 選択でボタン「切替」→ `POST /api/vllm/switch {"profile":"clefvl"}` →
   `pair_up.sh`（パネルの「併走起動」と同経路）。パネルの「切り替え実行」も同経路で可
 
-### 検証（2026-12-11・実機 atom1 / 実機は併走中）
+### 検証（2026-12-11・実機 urd / 実機は併走中）
 
 - **モック注入テスト**（POST は fetch モックで傍受し実モデルに副作用なし）: 併走中は
   `clefvl` 自動選択 / ボタン「停止」有効 / 「切り替え実行」不可 / モーダル文言と
@@ -7064,7 +7064,7 @@ MTP 受入 ≥ 基準 49.1%・ja20 18〜19/20 ≥ 基準 18/20・tool call PASS�
   読むため**編集の反映は API 再起動必須**（この変更でも読み込み方は不変）
 - 起動手順（llm 側）は不変: `clefvl`（= `~/llm/compose/clefvl.sh` → `pair_up.sh clefvl`）
 
-## ExLlamaV3 v1.7.4 / TabbyAPI 9c601088 対更新採用の反映 (2026-12-14 / 本機 = WhitebearATOM1)
+## ExLlamaV3 v1.7.4 / TabbyAPI 9c601088 対更新採用の反映 (2026-12-14 / 本機 = Urd)
 
 `~/llm` 側で ExLlamaV3 **v1.7.4** と TabbyAPI **`9c601088`** を対更新としてビルドし、同日 A/B のうえ**採用**した。
 
@@ -7252,7 +7252,7 @@ RAM 127 GiB / Ubuntu 26.04.1 / AQC113 10GbE / `192.168.0.104`) へ物理移設�
 
 | 項目 | dgx-spark に落ちていた値 | 在るべき値 |
 |---|---|---|
-| label | `DGX Spark` | `Verdandi` |
+| label | `Urd` | `Verdandi` |
 | memory_mode | `unified` → `/api/metrics` の `vram_total_gib` が **null** | `discrete` → 31.84 GiB |
 | backend | `compose` (docker 未導入でモデル一覧が空) | `modelctl` (8 プロファイルを認識) |
 | rag_enabled | true (本機に RAG 環境なし) | false |
@@ -7311,7 +7311,7 @@ atom2 (R9700 / **Vulkan**) と同一フラグ（`ctx 262,144 / -ub 16,384 / ngl 
 11,325 tok prefill 1.821 s。`CLINE_MODEL_TABLE["clef"].context_max` は**元から 16384** で
 本変更と整合している（2537-2540 行の記述が正しい理解だった）。
 
-## Mistral 5 Nano（`mistral5nano` / 8039）追加の反映 (2026-12-19 / 本機 = WhitebearATOM1)
+## Mistral 5 Nano（`mistral5nano` / 8039）追加の反映 (2026-12-19 / 本機 = Urd)
 
 `~/llm` 側で **Mistral 5 Nano**（NemoChonk-Nano-95B-A7B-Preview・95.2B total / 6.7B active MoE・
 **ネイティブ 1M ctx**・ビジョン・内蔵 MTP）を `mistral5nano` / **8039** として追加。エンジンは tonyd2wild
