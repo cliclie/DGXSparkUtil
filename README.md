@@ -112,6 +112,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [clefvl コンボボックス対応と併走グループ的一括停止 (2026-12-11 / 本機 = Urd)](#clefvl-コンボボックス対応と併走グループ的一括停止-2026-12-11--本機--urd)
 - [verdandi 実機プラットフォーム追加 (2026-12-16 / 本機 = Verdandi)](#verdandi-実機プラットフォーム追加-2026-12-16--本機--verdandi)
 - [Mistral 5 Nano（mistral5nano / 8039）追加の反映 (2026-12-19 / 本機 = Urd)](#mistral-5-nanomistral5nano--8039追加の反映-2026-12-19--本機--urd)
+- [2026-12-20 basalt 0.10.0 / Muse Glimmer 1.5 反映](#2026-12-20-basalt-0100--muse-glimmer-15-反映)
 
 
 
@@ -7436,3 +7437,21 @@ Mistralの現在の設定は `max-context=1048576` で、上の `basaltM5` 行�
 `~/llm/basalt-kit/bench/2026-12-19-mistral-1m/` に保存しています。
 - LAN IP `http://192.168.0.104:8098/health` も確認。既存Basalt5モードも0.9.0で
   起動・chat（HTTP 200）・停止までPASS。
+
+## 2026-12-20 basalt 0.10.0 / Muse Glimmer 1.5 反映
+
+- basaltQ4 / basaltQ4Teg の重みと運用参照設定を削除しました。過去の更新履歴と生データは保持しています。
+- 現行 basaltモードは `basaltFN` / `basalt27B` / `basaltQ4ML` / `basaltM5` / `basaltMuse` の5件です。
+- `model-ctl.sh`、`_basalt-run.sh`、`stop.sh`、`wsl_modelctl_bridge.sh`、`CLINE_MODEL_TABLE` を現行構成へ更新しました。
+- Muse Glimmer は公式 pack `jesdga/Muse-Glimmer-1.5-Basalt` の `Muse-Glimmer-1.5-30B-NVFP4.basalt` を使用します（SHA-256 `81e22de2…385e`）。設定は context 1M・KV int8・DFlash 2・vision dynamic、port 8099 を `192.168.0.0/24` だけに許可したLAN運用です。
+- 2026-12-20 の再ベンチ（ウォームアップ除外の7 samples中央値）:
+
+| モード | prefill (tok/s) | decode (tok/s) | TTFT (s) | メモリ (GiB) |
+|---|---:|---:|---:|---:|
+| basaltFN | 6,470.5 | 438.5 | 0.550 | 29.78 |
+| basalt27B | 16,662.0 | 316.9 | 0.220 | 20.54 |
+| basaltQ4ML | 41,656.9 | 1,181.1 | 0.090 | 21.11 |
+| basaltM5 | 6,427.7 | 379.1 | 0.560 | 23.38 |
+| basaltMuse | 15,184.1 | 1,027.2 | 0.240 | 18.05 |
+
+生データは `~/llm/basalt-kit/bench/2026-12-20-010/`、公開用集計は `~/llm/LLMBENCHMARK.json` に保存しています。Muse Glimmer の画像と tool call は実機確認済みで、動画は FFmpeg ライブラリ欠如のため `off` です。

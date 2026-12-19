@@ -2665,29 +2665,10 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.7,
     },
-    # --- basalt 0.9.0（Verdandi modelctl・2026-11-28 追加 / 2026-12-07 に basaltQ4、
-    #     2026-12-08 に basaltQ4ML を追加 / 2026-12-10 に 0.7.2 へ更新し 4 モードの
-    #     max-running を config に明示＝fn 1・27B/q4/q4ml 2。監視側のコード変更なし /
-    #     2026-12-14 に basaltQ4 の pack を自建の ja-clean 版へ差し替え。これも監視側は無修正 /
-    #     2026-12-19 に basaltM5 を追加＝6 モード。ja-clean は残置し port 8096 を共有）---
-    # 6 モードは独立プロセス（basaltfn 8093 / basalt27b 8094 / basaltm5 8098 / **basaltq4・basaltq4ml・basaltq4teg は 8096 を共有**）。
-    # 2026-12-14 以降の basaltq4 は `satost112/Qwen4-35B-A3B-ja-clean`（BF16）を本機の
-    # ~/model-builder レシピ（basalt v0.7.2 convert.py 4 ステップ）で NVFP4 化した自建 pack
-    #   （Qwen4-35B-A3B-ja-clean-NVFP4.basalt / 34,384,266,163 B / SHA-256 97a4dc76…1d1a25ca）。
-    #   served id は alias 由来で `qwen4-35b-a3b-ja-clean-nvfp4` に変わったが、この table は
-    #   **モード名を key にして id は /v1/models から動的取得**なので変更不要
-    #   （basalt は要求の model 値を検証しないことも実測。A/B 実測:
-    #   ~/llm/basalt-kit/bench/2026-12-14-q4-ja-clean/REPORT.md）。
-    # basaltq4ml は **差し替え前の旧 basaltQ4 pack**（退避先 …NVFP4.basalt.old-09bc931b）と
-    #   同一起点に Multilingual-Fix LoRA（lm_head のみ・r=37）を head_i8 へ焼き込んだもの。
-    #   量子化フォーマットと形状が同一なので context / temperature は basaltq4 と同じ
-    #   （検証記録: ~/llm/basalt-kit/bench/2026-12-08-qwen4-mlfix/REPORT.md）。
-    # 画像は全モード対応（/health の images: true、/v1/models の input_modalities に
-    # image、起動ログ vision=gpu0 を実測）。動画は FFmpeg ライブラリ欠如で off。
-    # temperature 1.0 / top_p 0.95 / top_k 20 は pack の既定（起動ログで実測）。
-    # context は config の models[0].max-context を model-ctl.sh が返すため
-    # context_max はフォールバック値（27B は 0.7.0 で kv=nvfp4 が必須になり 262,144 を維持、
-    # q4 は native 1M を採用 → 1,048,576）。
+    # --- basalt（Verdandi modelctl）---
+    # 各モードは独立プロセス。port / context / sampling は起動設定の正本を優先し、
+    # この表はサーバー停止時のための静的フォールバックとして維持する。
+    # 画像対応と model id は稼働時の API から動的に取得する。
     "basaltfn": {
         "images": True,
         "context_max": 262144,
@@ -2702,20 +2683,6 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 1.0,
     },
-    "basaltq4": {
-        "images": True,
-        "context_max": 1048576,
-        "max_output_recommended": 8192,
-        "max_output_max": 32768,
-        # ★ 2026-12-16 実測で修正（verdandi）。basalt-kit/configs/basalt-q4-nvfp4.json が
-        #   "temperature": 0.2 / "top-p": 0.9 / "top-k": 20 を**明示**している
-        #   (llm 側 ffe0a69「sampling 既定を temperature 0.2 / top_p 0.9 / top_k 20 に」)。
-        #   上記 2671 行の「pack の既定 1.0」は fn / 27b / q4ml の話で、q4 だけ
-        #   config 側で上書きされている（grep -H temperature *.json で実測確認）。
-        #   ※ この表は静的（wsl_modelctl_bridge.sh の params は temperature を返さない）
-        #     なので、config を変えたらここも直す必要がある。
-        "temperature": 0.2,
-    },
     "basaltq4ml": {
         "images": True,
         "context_max": 1048576,
@@ -2723,31 +2690,18 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 1.0,
     },
-    "basaltq4teg": {
-        # 2026-12-18 追加。basaltQ4（自建 ja-clean pack）を**消さずに**併存させた 3 番目の
-        # Qwen4 pack。rSalone/Qwen4-35B-A3B-Tegiwa-JA-uncensored-NVFP4-Basalt の単一 pack
-        #   （Qwen4-35B-A3B-Tegiwa-JA-uncensored-NVFP4.basalt / 34,384,266,386 B /
-        #    SHA-256 950e0812…1570f1＝HF の lfs oid と実測一致）。
-        # ★ **無検閲モデル**（作者実測: HarmBench 240 問中 173 が応答／元モデル 7）。
-        #   basaltQ4 と同じ 0.0.0.0・無認証 LAN 公開（FW Basalt-8096 は /24 限定）に載るため、
-        #   常時運用は basaltQ4、必要ときだけ basaltQ4Teg、という使い分けを README に記載。
-        # 量子化フォーマットと形状は q4 / q4ml と同一（experts NVFP4・dense/head int8・
-        #   hyper-conn FP8・IQ4_NL PLE）なので context / sampling も同じ。sampling は
-        #   configs/basalt-q4teg-nvfp4.json が temperature 0.2 / top-p 0.9 / top_k 20 を明示
-        #   （この表は静的なので config を変えたらここも直す）。
-        # 2026-12-18 実測: `--ple-io ram` で cuda0 19.1 GiB・ctx 1,048,576・slots 2、
-        #   served id は `qwen4-35b-a3b-tegiwa-uncensored-nvfp4`（id は /v1/models から動的取得）。
-        #   作者推奨の `--drafter mtp` は本機 basalt 0.8.0 では約 −19%（dflash2 1,165/1,146 対
-        #   mtp 938/940/936 T/s）→ 既定は DFlash 2 のまま（start-q4teg.sh は --drafter を渡さない）。
+    "basaltm5": {
+        # Basalt 0.10.0 以上が必要な自己完結型 MXFP4 pack。
+        # LAN公開は Ubuntu実機の UFW で 192.168.0.0/24 から 8098/tcp を許可。
         "images": True,
         "context_max": 1048576,
         "max_output_recommended": 8192,
         "max_output_max": 32768,
-        "temperature": 0.2,
+        "temperature": 1.0,
     },
-    "basaltm5": {
-        # 2026-12-19 追加。Basalt 0.9.0 必須の自己完結型 MXFP4 pack。
-        # LAN公開は Ubuntu実機の UFW で 192.168.0.0/24 から 8098/tcp を許可。
+    "basaltmuse": {
+        # meta-models/Muse-Glimmer-1.5-30B の公式 basalt pack。
+        # LAN /24限定 / port 8099。DFlash 2 と vision tower を内蔵。
         "images": True,
         "context_max": 1048576,
         "max_output_recommended": 8192,
