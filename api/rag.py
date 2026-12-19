@@ -9,7 +9,7 @@
 - 状態: docker compose ps / inspect + embedding /v1/models の健全性
   (Qdrant は退役のため監視対象外)
 - 起動: docker compose up -d embedding (バックグラウンドジョブ)
-  ※ 排他環境 (atom2 / VRAM 32GB) では switch_models.sh rag を経由し、
+  ※ 排他環境 (skuld / VRAM 32GB) では switch_models.sh rag を経由し、
     稼働中 LLM を停止してから embedding を起動する
 - 停止: docker compose stop embedding (バックグラウンドジョブ)
 - ジョブ状態は vllm.py の _job と独立(モデル切替と RAG 操作の並行実行を許可)
@@ -198,7 +198,7 @@ def get_status() -> dict:
         s["running"] and s["health"] for s in out["services"].values()
     )
     out["switching"] = _switching_info()
-    # 排他環境 (atom2): LLM 稼働中かつ embedding 停止中なら「LLM 排他で停止」状態
+    # 排他環境 (skuld): LLM 稼働中かつ embedding 停止中なら「LLM 排他で停止」状態
     if config.EXCLUSIVE_LLM_RAG:
         llm = _llm_running()
         out["llm_running"] = llm
@@ -286,7 +286,7 @@ def start_rag() -> dict:
     """RAG環境(embedding)を起動する(バックグラウンド)。既に稼働中の場合は compose が何もしない。
 
     embedding のみを起動する(Qdrant は 2026-10-31 に退役・ロールバック用保持)。
-    排他環境 (atom2) では switch_models.sh rag を実行し、稼働中 LLM を停止してから
+    排他環境 (skuld) では switch_models.sh rag を実行し、稼働中 LLM を停止してから
     embedding を起動する(スクリプトが API 応答まで待機)。
     """
     if not COMPOSE_FILE.is_file():

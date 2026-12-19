@@ -5,7 +5,7 @@
 - CPU温度: /sys/class/thermal/thermal_zone* (acpitz 優先、x86_pkg_temp フォールバック、ミリ℃)
   - WSL のみ: /sys/class/thermal が空のため、Windows ホスト側に常駐させた
     LibreHardwareMonitor (config.LHM_URL の data.json) を優先して使う
-- メモリ: /proc/meminfo (DGX Spark は統合メモリ、atom2 は RAM。VRAM は GPU 側で取得)
+- メモリ: /proc/meminfo (DGX Spark は統合メモリ、skuld は RAM。VRAM は GPU 側で取得)
 - GPU負荷/温度/電力/クロック: config.GPU_BACKEND に応じ nvidia-smi または amdgpu sysfs
 - ストレージ使用率: shutil.disk_usage
 - ストレージ負荷: /proc/diskstats 差分 (ルート FS の親デバイスを自動導出)
@@ -328,7 +328,7 @@ def _read_cpu_temp_c() -> float | None:
 
     WSL は /sys/class/thermal が空 (ホストの Windows がセンサーを持つ) ため、
     config.LHM_URL が設定されているときだけ LibreHardwareMonitor 経路を先に試す。
-    dgx-spark / atom2 は LHM_URL が空なので従来どおり sysfs のみを読む。
+    dgx-spark / skuld は LHM_URL が空なので従来どおり sysfs のみを読む。
     verdandi のような AMD 裸金属は thermal_zone を持たないため hwmon 経路で取る。
     """
     if config.LHM_URL:
@@ -512,7 +512,7 @@ def _amdgpu_clock_max_mhz(dev: Path) -> float | None:
 
 
 def _read_gpu_amdgpu() -> dict:
-    """amdgpu sysfs で GPU メトリクスを取得する (WhitebearATOM2 / R9700)。
+    """amdgpu sysfs で GPU メトリクスを取得する (Skuld / R9700)。
 
     rocm-smi はホストに未インストールのため /sys 直接読み。VRAM は
     mem_info_vram_used/total (ディスクリート 32GB。統合メモリではない)。
@@ -592,7 +592,7 @@ def collect() -> dict:
     out["cpu_temp_c"] = _read_cpu_temp_c()
     out["cpu_cores"] = os.cpu_count() or 0
 
-    # --- メモリ使用率 (dgx-spark=統合メモリ / atom2=RAM。VRAM は amdgpu 側で取得) ---
+    # --- メモリ使用率 (dgx-spark=統合メモリ / skuld=RAM。VRAM は amdgpu 側で取得) ---
     info: dict[str, int] = {}
     with open("/proc/meminfo") as f:
         for line in f:

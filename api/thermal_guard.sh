@@ -4,7 +4,7 @@
 #
 # モードは起動時に自動判定 (THERMAL_MODE=clock|power で上書き可能)。両機同一スクリプト。
 #   clock = NVIDIA GB10 (urd)。nvidia-smi -lgc / -rgc で GPU クロックを絞る
-#   power = AMD R9700  (atom2)。sysfs power1_cap で GPU 電力上限を絞る
+#   power = AMD R9700  (skuld)。sysfs power1_cap で GPU 電力上限を絞る
 #
 # --- clock (GB10) ---------------------------------------------------------------
 # 背景: GB10 は CPU/GPU 同一ダイ共有冷却で、acpitz が 104℃ に達すると本体が落ちる。
@@ -90,7 +90,7 @@ LOCK_CRIT="${THERMAL_LOCK_CRIT_MHZ:-1000}"
 # install_service.sh が unit へ Environment=THERMAL_CONTAINERS= (空文字) を注入して
 # 発動対象を無くすが、${VAR:-default} だと空文字も既定リストへフォールバックして
 # 対象が残ってしまう (2026-10-30 に実測: containers=vllm-nemotron120b ... と起動ログ)。
-# 未設定 (urd / atom2 の既定) は従来どおり既定リストを使う。
+# 未設定 (urd / skuld の既定) は従来どおり既定リストを使う。
 # 2026-12-05: Qwen4-35B-A3B 環境（tabbyapi-qwen4-4p17 / 8037）を追加。1M の長文 prefill は
 #   4p05 と同じ熱量が出る（2026-11-25 に acpitz 97 ℃ 実測あり）。
 #   **注意（2026-12-05 06:22 の起動ログで確認）**: urd の unit は
@@ -98,7 +98,7 @@ LOCK_CRIT="${THERMAL_LOCK_CRIT_MHZ:-1000}"
 #   あちらは「コンテナ名による稼働判定は行わない＝モデルを問わず常時監視」（L341）のため
 #   **このリストは効かない**（Qwen4 も温度だけで守られる）。リストが実際に照合されるのは
 #   非 groups 分岐 `loop_clock`（L423 で `docker ps` の名前と完全一致）＝
-#   `THERMAL_GROUPS` 未設定の機（atom2 等）だけ。両機同一スクリプトなので更新は残す。
+#   `THERMAL_GROUPS` 未設定の機（skuld 等）だけ。両機同一スクリプトなので更新は残す。
 CONTAINERS="${THERMAL_CONTAINERS-tabbyapi-flashnext-4p05 tabbyapi-qwen4-4p17 tabbyapi-qwen4-5p13 hibana-flashnext llama-qwen38-27b-hermes infernix-flashnext vllm-nemochonk-nano}"  # 2026-12-11: infernix-flashnext（8038）追加・2026-12-19: vllm-nemochonk-nano（8039・Mistral 5 Nano）追加
 [ -z "${THERMAL_CONTAINER:-}" ] || CONTAINERS="$THERMAL_CONTAINER"
 # 監視間隔: GB10 の温度上昇は 0.4℃/秒なので 2 秒で十分。R9700 は電力切替の応答が
@@ -126,7 +126,7 @@ fi
 
 # --- clock groups (2026-11-01 案A: CPU 温度と GPU 温度を別々に監視) -------------
 # THERMAL_GROUPS=1 で有効。既定 0 = 従来の単一ヒステリシス (max(acpitz, GPU温度)) を
-# そのまま維持するので atom2 ほか既存機は無影響。Urd の unit だけで有効化し、
+# そのまま維持するので skuld ほか既存機は無影響。Urd の unit だけで有効化し、
 # 監視はモデル (コンテナ名) を問わない常時監視にする。
 GROUPS="${THERMAL_GROUPS:-0}"
 # --- CPU 側: acpitz のうち TGPU を除く zone の最大 ------------------------------

@@ -1,23 +1,23 @@
 """プラットフォーム検出 / 環境設定の集約。
 
-DGX Spark (GB10 / NVIDIA) と WhitebearATOM2 (R9700 / AMD) の両環境で
+DGX Spark (GB10 / NVIDIA) と Skuld (R9700 / AMD) の両環境で
 同じコードが動くように、ハード・パス依存の値をここに集める。
 
 検出順:
-1. 環境変数 DGXUTIL_PLATFORM ("dgx-spark" | "atom2" | "wsl" | "verdandi") で明示上書き
+1. 環境変数 DGXUTIL_PLATFORM ("dgx-spark" | "skuld" | "wsl" | "verdandi") で明示上書き
 2. WSL2 (/proc/version に microsoft が含まれる) なら wsl
 3. hostname / machine-id が一致すれば verdandi (実機・RTX 5090)
    ※ nvidia-smi 判定より**前**に置く。RTX 5090 を Whitebear2026(WSL) から
      本機へ物理移設したため、nvidia-smi が存在する環境が 2 つになった。
 4. nvidia-smi が PATH にあれば dgx-spark
-5. amdgpu sysfs (/sys/class/drm/card*/device/gpu_busy_percent) があれば atom2
+5. amdgpu sysfs (/sys/class/drm/card*/device/gpu_busy_percent) があれば skuld
 6. どれも無ければ dgx-spark 扱い(nvidia 経路が失敗しても他メトリクスは動く)
 
-dgx-spark / atom2 は従来どおり (2 の WSL 判定は非 WSL では常に偽)。
+dgx-spark / skuld は従来どおり (2 の WSL 判定は非 WSL では常に偽)。
 パスは追加で環境変数 DGXUTIL_COMPOSE_DIR / DGXUTIL_RAG_DIR による上書きが可能。
 
 モデル管理のバックエンドは backend キーで分岐する:
-- "compose"  : docker-compose.yml のプロファイル + switch_models.sh (dgx-spark / atom2)
+- "compose"  : docker-compose.yml のプロファイル + switch_models.sh (dgx-spark / skuld)
 - "modelctl" : WSL の汎用ランチャー model-ctl.sh を source して切替 (docker 前提なし)
 """
 
@@ -41,7 +41,7 @@ def _has_amdgpu() -> bool:
 
 
 def _is_wsl() -> bool:
-    """WSL2 実行中か (/proc/version に microsoft)。urd / atom2 は物理マシンなので常に偽。"""
+    """WSL2 実行中か (/proc/version に microsoft)。urd / skuld は物理マシンなので常に偽。"""
     try:
         v = Path("/proc/version").read_text().lower()
     except OSError:
@@ -77,7 +77,7 @@ def _is_verdandi() -> bool:
 
 def _detect_platform() -> str:
     forced = os.environ.get("DGXUTIL_PLATFORM", "").strip().lower()
-    if forced in ("dgx-spark", "atom2", "wsl", "verdandi"):
+    if forced in ("dgx-spark", "skuld", "wsl", "verdandi"):
         return forced
     if _is_wsl():
         return "wsl"
@@ -86,7 +86,7 @@ def _detect_platform() -> str:
     if _has_nvidia():
         return "dgx-spark"
     if _has_amdgpu():
-        return "atom2"
+        return "skuld"
     return "dgx-spark"
 
 
@@ -104,11 +104,11 @@ PLATFORMS: dict[str, dict] = {
         # discrete: RAM と VRAM 別 → 「RAM」「VRAM」ゲージ 2 枚
         "memory_mode": "unified",
         "net_max_mbps": 10000,   # ゲージ上限の既定値 (実リンク速度が取れない時のフォールバック)
-        # LLM と RAG embedding の排他有無 (atom2 は VRAM 32GB のため排他)
+        # LLM と RAG embedding の排他有無 (skuld は VRAM 32GB のため排他)
         "exclusive_llm_rag": False,
     },
-    "atom2": {
-        "label": "WhitebearATOM2",
+    "skuld": {
+        "label": "Skuld",
         "compose_dir": "/home/cliclie/LLM/compose",
         "rag_dir": "/home/cliclie/RAG/compose",
         "gpu_backend": "amdgpu",
@@ -117,7 +117,7 @@ PLATFORMS: dict[str, dict] = {
         "exclusive_llm_rag": True,
     },
     # --- WSL2 (Whitebear2026 / RTX 5090) -------------------------------------
-    # 追加専用。dgx-spark / atom2 の値・キーは変更していない (未設定キーは
+    # 追加専用。dgx-spark / skuld の値・キーは変更していない (未設定キーは
     # _cfg() の既定値に落ちるため、既存 2 環境の解決値は従来と同一)。
     # backend=modelctl: docker-compose を使わず、汎用ランチャー model-ctl.sh
     # (14 モードを VRAM 排他で切替) を source して切替・状態取得を行う。
@@ -127,7 +127,7 @@ PLATFORMS: dict[str, dict] = {
         "compose_dir": "/home/cliclie/llm/compose",
         "rag_dir": "/home/cliclie/RAG/compose",
         "gpu_backend": "nvidia",
-        # RAM 82GB + VRAM 32GB の分離型 → atom2 と同じ「RAM」「VRAM」2 ゲージを再利用
+        # RAM 82GB + VRAM 32GB の分離型 → skuld と同じ「RAM」「VRAM」2 ゲージを再利用
         "memory_mode": "discrete",
         "net_max_mbps": 1000,
         "exclusive_llm_rag": False,
@@ -137,7 +137,7 @@ PLATFORMS: dict[str, dict] = {
         "params_editable": False,  # 設定形式が複数 (yml / json / .env) → 表示のみ
         # WSL の nvidia-smi は温度上限を公開しない (T.Limit Specification = N/A/0)。
         # RTX 5090 の GPU サーマルスレッドホルド 95°C をゲージ上限の既定として使う。
-        # (dgx-spark / atom2 ではこのキー未設定 → 従来どおりフロント側既定値 100/110)
+        # (dgx-spark / skuld ではこのキー未設定 → 従来どおりフロント側既定値 100/110)
         "gpu_temp_crit_c": 95.0,
         # WSL は /sys/class/thermal が空で CPU 温度が取れないため、常駐させた
         # LibreHardwareMonitor (Windows ホスト側) の JSON から取る。
@@ -145,11 +145,11 @@ PLATFORMS: dict[str, dict] = {
         # 127.0.0.1 で共有されるため 127.0.0.1 を既定とする
         # (LAN 上の別名 whitebear2026 は WSL 内 /etc/hosts が WSL 自身 127.0.1.1 に解決
         #  して届かない)。環境変数 DGXUTIL_LHM_URL で上書き可、空にすれば無効化。
-        # (dgx-spark / atom2 ではこのキー未設定 → 空 = LHM 経路は一切使わない)
+        # (dgx-spark / skuld ではこのキー未設定 → 空 = LHM 経路は一切使わない)
         "lhm_url": "http://127.0.0.1:8085/data.json",
     },
     # --- verdandi (実機 / Ryzen 9 9950X + RTX 5090 / 2026-12-16 構築) -----------
-    # 追加専用。dgx-spark / atom2 / wsl の値・キーは変更していない
+    # 追加専用。dgx-spark / skuld / wsl の値・キーは変更していない
     # (未設定キーは _cfg() の既定値に落ちるため既存 3 環境の解決値は従来と同一)。
     # WSL 環境を引き継いだ裸金属だが、以下が異なる:
     #   memory_mode=discrete : RAM 127GiB と VRAM 32GiB は別物 → 「RAM」「VRAM」2 ゲージ
@@ -202,13 +202,13 @@ MEMORY_MODE: str = _cfg("memory_mode", "unified")
 NET_MAX_MBPS: int = _cfg("net_max_mbps", 10000)
 # DISK(B/s) ゲージの上限 (MB/s)。既定 None = フロントの従来ロジック
 # (platform=="wsl" なら 7000、それ以外 5000) に従う。
-# 既定を None にしたのは、dgx-spark / atom2 の表示を実測変更なしに保つため
+# 既定を None にしたのは、dgx-spark / skuld の表示を実測変更なしに保つため
 # (このファイルの「追加専用・既存環境の解決値は同一」方針)。
 DISK_MAX_MBPS: int | None = _cfg("disk_max_mbps", None)
 EXCLUSIVE_LLM_RAG: bool = bool(_cfg("exclusive_llm_rag", False))
 LABEL: str = _cfg("label", "Urd")
 
-# モデル管理バックエンド: "compose" (dgx-spark / atom2 の既定・従来動作)
+# モデル管理バックエンド: "compose" (dgx-spark / skuld の既定・従来動作)
 #                      | "modelctl" (WSL: model-ctl.sh を source して切替)
 BACKEND: str = str(_cfg("backend", "compose")).strip().lower()
 # modelctl バックエンドが source する汎用ランチャーのパス
@@ -218,7 +218,7 @@ MODEL_CTL: Path = Path(
 ).expanduser()
 RAG_ENABLED: bool = bool(_cfg("rag_enabled", True))
 PARAMS_EDITABLE: bool = bool(_cfg("params_editable", True))
-# GPU 温度ゲージの上限。プラットフォーム既定を持たない環境 (dgx-spark / atom2) は
+# GPU 温度ゲージの上限。プラットフォーム既定を持たない環境 (dgx-spark / skuld) は
 # None のまま = 従来どおり metrics が実測上限 (amdgpu sysfs) を、無ければフロントの
 # 既定値 (unified 100 / discrete 110) を使う。
 GPU_TEMP_CRIT_C: float | None = _cfg("gpu_temp_crit_c", None)
@@ -295,7 +295,7 @@ def info() -> dict:
 
 
 # ---------------------------------------------------------------- 削除したライン (2026-11-27)
-# atom2 の Magnitude (magn) / Strata (strata) ラインは 2026-11-27 のモデル整理で削除した。
+# skuld の Magnitude (magn) / Strata (strata) ラインは 2026-11-27 のモデル整理で削除した。
 # 稼働ラインは hipfire / qwen3vl / clef の 3 つ (+ RAG embedding) で、いずれも API key を
 # 使わないため compose/.env を読む機構 (旧 _read_compose_env / MAGN_* / STRATA_API_KEY) は
 # 不要になった。再導入する場合は git タグ pre-model-cleanup-20261127 を参照すること。

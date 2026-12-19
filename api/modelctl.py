@@ -1,6 +1,6 @@
 """modelctl バックエンド (WSL2) — model-ctl.sh を source したブリッジの読み取り側。
 
-urd (dgx-spark) / atom2 の compose バックエンド (docker-compose.yml + switch_models.sh)
+urd (dgx-spark) / skuld の compose バックエンド (docker-compose.yml + switch_models.sh)
 と同じ形のプロファイル表を、docker を使わずに WSL の汎用ランチャーから構築する。
 
 - ブリッジ: wsl_modelctl_bridge.sh (本ディレクトリ) が model-ctl.sh を source して

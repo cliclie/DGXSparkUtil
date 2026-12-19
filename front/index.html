@@ -149,8 +149,8 @@ section > h2 {
   padding: 8px 10px 6px;
   text-align: center;
 }
-/* GPU サーマルガード発動中: 監視対象 (atom2/R9700=GPU温度、urd/GB10=CPU温度・GPU温度の
-   うち制限値に引っかかった方) と制限対象 (atom2=GPU電力、urd=GPUクロック) のカード枠線を
+/* GPU サーマルガード発動中: 監視対象 (skuld/R9700=GPU温度、urd/GB10=CPU温度・GPU温度の
+   うち制限値に引っかかった方) と制限対象 (skuld=GPU電力、urd=GPUクロック) のカード枠線を
    着色する。復帰 (上限=最大 / クロック解除) でクラスが外れ var(--border) の灰色に戻る。
    太さは変えない (他カードとの高さを揃えたまま色だけで判別させる) */
 .gauge.thr-high { border-color: var(--thr-yellow); }
@@ -330,7 +330,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .model-item.switching .meta { color: var(--red); }
 /* 重み未導入 (modelctl / WSL2): モデル名を灰色にして導入済みと区別する。
    選択・切替は不可 (makeModelItem / updateSwitchButtons で制御)。
-   compose 環境 (urd / atom2) は containers に ready を出さないため
+   compose 環境 (urd / skuld) は containers に ready を出さないため
    このクラスは付与されず、表示は従来どおり。 */
 .model-item.not-ready { cursor: default; }
 .model-item:disabled { opacity: 1; cursor: default; } /* 灰色は .not-ready .name が担う。button:disabled の .5 は二重に暗い */
@@ -635,7 +635,7 @@ let PLAT = {
 // 未取得・unit 停止時は {enabled:false} = インジケータなし・枠線は灰色のまま。
 let THERMAL = { enabled: false };
 
-// サーマルガードがロック中の段 (MHz)。未発動・power モード (atom2 は電力上限側) は null。
+// サーマルガードがロック中の段 (MHz)。未発動・power モード (skuld は電力上限側) は null。
 // GPU クロック ゲージの目盛りをロック値に寄せるために使う (2026-10-28 運用者要望:
 // 上限が HW の 3003MHz 固定で、1651MHz に落とされても目盛りが変らず判断しづらい)。
 function thermalClockLockMhz() {
@@ -866,9 +866,9 @@ function gaugeDefs() {
   const discrete = PLAT.memory_mode === "discrete";
   const netMax = PLAT.net_max_mbps || 10000;
   // ストレージ I/O の 100% 基準: WSL2 (NVMe 直通) は実測で 7 GB/s 弱出るため 7 GB/s、
-  // それ以外 (DGX Spark / atom2) は従来どおり 5 GB/s
+  // それ以外 (DGX Spark / skuld) は従来どおり 5 GB/s
   // DISK(B/s) ゲージ上限。プラットフォーム既定 (config.py の disk_max_mbps) が
-  // あればそれを最優先する。無い環境 (dgx-spark / atom2) は従来どおり
+  // あればそれを最優先する。無い環境 (dgx-spark / skuld) は従来どおり
   // wsl=7000 / それ以外=5000 にフォールバックするので既存 2 環境の表示は不変。
   // verdandi は WD_BLACK SN850X 4TB (公称順次読込 7.0 GB/s) → 7000 を API 経由で受ける。
   const diskMax = PLAT.disk_max_mbps || (PLAT.platform === "wsl" ? 7000 : 5000);
@@ -880,7 +880,7 @@ function gaugeDefs() {
       get: (m) => m.cpu_temp_c, fmt: (v) => v.toFixed(0), sub: () => "上限 100°C" },
   ];
   if (discrete) {
-    // atom2 (R9700): RAM と VRAM は別物 → ゲージ 2 枚構成
+    // skuld (R9700): RAM と VRAM は別物 → ゲージ 2 枚構成
     defs.push(
       { id: "g-ram", title: "RAM", max: 100, unit: "%", color: "#3fb950",
         bg: "rgba(63,185,80,.10)", dotBg: "rgba(63,185,80,.30)",
@@ -1100,7 +1100,7 @@ function buildMainChart() {
   };
   const datasets = [chartDs.cpuLoad, chartDs.cpuTemp, chartDs.memUsed];
   if (discrete) {
-    // atom2: VRAM は RAM と別系列 (シアン=VRAM ゲージと同色)
+    // skuld: VRAM は RAM と別系列 (シアン=VRAM ゲージと同色)
     chartDs.vramUsed = { ...lineDS("VRAM %", series.vramUsed, "#39c5cf", "rgba(57,197,207,.30)"), fill: true };
     datasets.push(chartDs.vramUsed);
   }
@@ -1601,7 +1601,7 @@ function syncHdrModelSelection() {
   if (st && st.active) {
     selectedProfile = st.active.profile;
   } else if (ragStatus && ragStatus.running) {
-    // RAG 稼働中 (atom2 排他環境では LLM 停止中) → RAG を選択
+    // RAG 稼働中 (skuld 排他環境では LLM 停止中) → RAG を選択
     selectedProfile = RAG_VALUE;
   } else if (st && st.last_active) {
     // 最終稼働プロファイル (compose 一覧に無い stale 値は選択しない)
@@ -2560,7 +2560,7 @@ function renderPstate(m) {
 // ------------------------------------------------------------- GPU サーマルガード表示
 // /api/thermal から「発動中か」を引く。発動中はヘッダにインジケータを出し、
 // 監視対象 (watchId) と制限対象 (limitId) のカード枠線を着色する。
-//   atom2 (mode=power / R9700): 監視 = GPU 温度のみ、制限 = GPU 電力
+//   skuld (mode=power / R9700): 監視 = GPU 温度のみ、制限 = GPU 電力
 //   urd (mode=clock  / GB10) : 監視 = CPU(acpitz)・GPU 温度の両方。thermal_guard.sh は
 //       max(acpitz, GPU) を見るので temp_c (=max) を生んだセンサーが制限値に引っかかった
 //       犯人 = その側のパネルだけ着色する (同値なら共有ダイの acpitz = CPU 側)。
@@ -2641,12 +2641,12 @@ function renderThermal() {
 
 // ------------------------------------------------------------- 起動
 function applyPlatform() {
-  // dgx-spark / verdandi は固定ラベル、atom2 / wsl はホスト名 (例: WhitebearATOM2)。
-  //   verdandi をラベル側へ追加した理由 (2026-12-16): Linux の hostname は小文字
-  //   強制で "verdandi" になり、運用者指定の表記 "Verdandi"（先頭大文字）を
-  //   表現できない。config.LABEL は "Verdandi" なので label を優先させる。
-  //   atom2 / wsl は hostname と label が実質同一表記のため従来どおり。
-  const useLabel = PLAT.platform === "dgx-spark" || PLAT.platform === "verdandi";
+  // dgx-spark / verdandi / skuld は固定ラベル、wsl はホスト名を使用。
+  //   verdandi (2026-12-16) / skuld (2026-12-19) をラベル側へ追加した理由:
+  //   Linux の hostname は小文字強制のため、運用者指定の表記 "Verdandi" / "Skuld" を表現できる。
+  //   config.LABEL はそれぞれ "Verdandi" / "Skuld" なので label を優先させる。
+  //   wsl は hostname と label が実質同一表記のため従来どおり。
+  const useLabel = PLAT.platform === "dgx-spark" || PLAT.platform === "verdandi" || PLAT.platform === "skuld";
   const name = useLabel ? PLAT.label : (PLAT.hostname || PLAT.label);
   const h1 = document.getElementById("hdr-title");
   if (h1) h1.textContent = name;

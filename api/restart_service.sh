@@ -4,7 +4,7 @@
 #   $ bash api/restart_service.sh
 #
 # 注意:
-# - 稼働中モデルは停止しない。urd / atom2 は compose 環境でモデルが docker コンテナ
+# - 稼働中モデルは停止しない。urd / skuld は compose 環境でモデルが docker コンテナ
 #   (dockerd の cgroup) なので、dgx-spark-api の再起動には巻き込まれない。
 # - front/ のみの変更は API 再起動が不要 (Cache-Control: no-cache で次回アクセスに自動反映)。
 set -euo pipefail

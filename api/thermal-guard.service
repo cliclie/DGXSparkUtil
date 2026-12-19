@@ -22,7 +22,7 @@ Environment=THERMAL_LOW_C=85
 # 1500 -> 1475MHz は base 1665MHz の「以下」で、prefill を 2285→1110 T/s (49%) まで
 # 落としていた。1644MHz なら acpitz は 90℃ 未満で飽和し、発振なしに速度が上がる見込み。
 Environment=THERMAL_LOCK_HIGH_MHZ=1665
-# --- power (R9700 / atom2) ------------------------------------------------------
+# --- power (R9700 / skuld) ------------------------------------------------------
 # GPU 温度 (junction) のみを見る 3 段電力上限。85℃ 以下は最大 300W、85℃ 超 250W、
 # 95℃ 超 210W (sysfs power1_cap_min = 210W が書ける下限)。ロード中の LLM は問わない。
 # 2026-11-12 Phase 1a+1b。対照実測 (hipfire 12,967 tok prefill 連続投入 240 秒 /
@@ -55,7 +55,7 @@ RuntimeDirectory=thermal
 RuntimeDirectoryMode=0755
 # 温度監視なので CPU 優先度を落とさない (nice すると prefill 中に後回しにされる)
 Nice=0
-# atom2: amdgpu モジュールロード完了 (power1_cap sysfs 出現) を最大 120 秒待つ
+# skuld: amdgpu モジュールロード完了 (power1_cap sysfs 出現) を最大 120 秒待つ
 # (実装メモ 2026-10-03 の llm-gpu-powercap.service と同じ教訓)。
 # GB10 は nvidia-smi が PATH にあれば即通過する。
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 120); do command -v nvidia-smi >/dev/null 2>&1 && exit 0; ls /sys/class/drm/card*/device/hwmon/hwmon*/power1_cap >/dev/null 2>&1 && exit 0; sleep 1; done; echo "neither nvidia-smi nor amdgpu power1_cap appeared after 120s" >&2; exit 1'

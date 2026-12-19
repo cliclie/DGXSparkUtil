@@ -6,7 +6,7 @@ Description=Truncate DGXSparkUtil server.log at JST midnight
 # unit の TZ 環境変数は効かない (Environment=TZ=Asia/Tokyo は ExecStart にのみ適用)。
 # そこで install_service.sh が「JST 0 時 = このマシンの何時何分か」を換算して
 # __JST_MIDNIGHT_LOCAL__ に流し込む。日本に夏時間はないので +0900 固定 = 通年同じ。
-#   JST がローカル TZ のマシン (DGX Spark / urd / atom2) -> "*-*-* 00:00:00"
+#   JST がローカル TZ のマシン (DGX Spark / urd / skuld) -> "*-*-* 00:00:00"
 #   TZ=UTC のマシン (WSL2 等)                              -> "*-*-* 15:00:00"
 OnCalendar=__JST_MIDNIGHT_LOCAL__
 AccuracySec=1min

@@ -18,7 +18,7 @@
 # GPU サーマルガード (thermal-guard.service) は nvidia-smi -lgc / power1_cap を
 # 直接叩く root unit。WSL2 は GPU がホスト (Windows) 側ドライバ管理でこれらの
 # コマンドが効かないため、既定 (DGXUTIL_THERMAL 未指定 / =0) はスキップする
-# (urd / atom2 は従来どおり有効化)。
+# (urd / skuld は従来どおり有効化)。
 # WSL2 で他機と状態を揃えたい運用向けに、DGXUTIL_THERMAL=1 なら「監視専ら」で導入する:
 # unit に Environment=THERMAL_CONTAINERS= (空) を注入して clock モードの発動対象
 # (docker コンテナ名) を構造的に無くすので、nvidia-smi -lgc は叩かない。読み取り
@@ -31,7 +31,7 @@ RUN_USER="${SUDO_USER:-cliclie}"
 SERVICE="dgx-spark-api.service"
 UNIT_PATH="/etc/systemd/system/${SERVICE}"
 
-# ホスト固有の設定 (存在しなければ何もしない = urd / atom2 は従来どおり)。
+# ホスト固有の設定 (存在しなければ何もしない = urd / skuld は従来どおり)。
 # 呼び出し側が明示した変数 (例: PORT=8091 bash install_service.sh) は優先する。
 INSTALL_ENV="${API_DIR}/install_service.env"
 if [ -f "${INSTALL_ENV}" ]; then
@@ -54,7 +54,7 @@ KILL_MODE="${KILL_MODE:-control-group}"
 # LIMIT_NOFILE=1048576 を指定する。
 LIMIT_NOFILE="${LIMIT_NOFILE:-}"
 
-# WSL2 判定 (/proc/version に microsoft)。urd / atom2 では常に偽 = 従来動作。
+# WSL2 判定 (/proc/version に microsoft)。urd / skuld では常に偽 = 従来動作。
 IS_WSL=0
 if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
   IS_WSL=1
@@ -67,7 +67,7 @@ TG_MONITOR_ONLY=0
 # 2026-11-01 案A: CPU 温度と GPU 温度を別センサー・別閾値で監視し、それぞれが GPU
 # クロック (-lgc) と CPU クロック (scaling_max_freq) を絞る groups モード。
 # 既定 0 = 従来の単一ヒステリシス (max(acpitz, GPU温度) + コンテナ名ゲート) を維持。
-# Urd だけが install_service.env に TG_GROUPS=1 を書く。atom2 は power
+# Urd だけが install_service.env に TG_GROUPS=1 を書く。skuld は power
 # モードで元々常時監視のため無影響、WSL2 は監視専らなので有効化しない。
 TG_GROUPS="${TG_GROUPS:-0}"
 if [ "${IS_WSL}" = "1" ]; then
@@ -159,7 +159,7 @@ echo "==> Enabling ${LR_TIMER} and running the first truncate"
 systemctl enable --now "${LR_TIMER}"
 systemctl start "${LR_SERVICE}"
 
-# R9700 (atom2): 旧 llm-gpu-powercap.service は power1_cap を 210W に常時固定する
+# R9700 (skuld): 旧 llm-gpu-powercap.service は power1_cap を 210W に常時固定する
 # oneshot。thermal-guard が power1_cap の唯一の書き手になるので無効化する
 # (残すと再起動時に 210W へ戻され、80℃ 以下で 300W にならない)。
 # 判定は list-unit-files の grep ではなく unit ファイルの存在で見る

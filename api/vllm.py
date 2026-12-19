@@ -6,7 +6,7 @@
 - パラメータ編集: docker-compose.yml の command を書き換えて --force-recreate
 
 バックエンドは config.BACKEND で分岐する (実装メモ 2026-10-21):
-- "compose"  : 上記の従来動作 (dgx-spark / atom2)。このモジュールのロジックは不変
+- "compose"  : 上記の従来動作 (dgx-spark / skuld)。このモジュールのロジックは不変
 - "modelctl" : WSL2。docker を使わず、汎用ランチャー model-ctl.sh を source した
                ブリッジ (wsl_modelctl_bridge.sh / modelctl.py) から同一形状の
                プロファイル表・状態・メトリクスを取得する。切替は _mc_launch を
@@ -35,7 +35,7 @@ PAIR_SCRIPT = COMPOSE_DIR / "pair_up.sh"
 # 併走グループの**正本** (2026-12-10): ~/llm/compose/pair_groups.txt
 #   1 行 = `<グループ名> <modeA> <modeB>`（# 始まりと空行は無視）。
 #   `llm` のコマンド一覧 (llm_ctl.sh) と `pair_up.sh <group>` / ラッパ `clefvl.sh` も
-#   同じファイルを読む。atom2 / WSL にはこのファイルが存在しないため、無いときは
+#   同じファイルを読む。skuld / WSL にはこのファイルが存在しないため、無いときは
 #   _PAIR_GROUPS_FALLBACK を使う。1 行でも形式が崩れている（3 列でない / 名前重複）と
 #   一覧が壊れるので、その場合もフォールバックに倒す。
 PAIR_GROUPS_FILE = COMPOSE_DIR / "pair_groups.txt"
@@ -1235,7 +1235,7 @@ def _tabbyapi_metrics(
 ) -> dict:
     """TabbyAPI メトリクス: ログのリクエスト毎統計を解析する(/metrics なし)。
 
-    log_text 省略時は docker logs を読む(従来動作 = urd / atom2)。
+    log_text 省略時は docker logs を読む(従来動作 = urd / skuld)。
     WSL (modelctl) はコンテナを立てないため、呼び出し側がログファイル末尾を
     読み込んで log_text に渡す。headers は WSL で API キーが設定されている場合のみ
     渡す (/v1/model が 401 になると cache_size / max_batch_size が取れない)。
@@ -1866,7 +1866,7 @@ def get_status() -> dict:
         if st.get("running"):
             running.append((profile, info, st))
 
-    # 排他環境 (atom2): RAG embedding の稼働有無をモデル切替警告表示用に付与
+    # 排他環境 (skuld): RAG embedding の稼働有無をモデル切替警告表示用に付与
     # (遅延 import: rag.py 側も vllm を関数内で参照する循環構成)
     if config.EXCLUSIVE_LLM_RAG:
         try:
@@ -2510,8 +2510,8 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.6,
     },
-    # --- WhitebearATOM2 (R9700 / VRAM 32GB) 用 -----------------
-    # atom2 の strata / qwen38radiance / qwen38sglangrocm / qwen38gguf は 2026-11-27 の
+    # --- Skuld (R9700 / VRAM 32GB) 用 -----------------
+    # skuld の strata / qwen38radiance / qwen38sglangrocm / qwen38gguf は 2026-11-27 の
     # モデル整理で compose から削除した。ただしこの 3 キーは他機（urd / WSL modelctl）の
     # 同名プロファイル用に残っているため、共有の静的フォールバック表からは外さない
     # （qwen38gguf は 2026-11-27 の a3573b4 で他機からも削除済み）。
@@ -2546,7 +2546,7 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 1.0,  # registry の recommended_settings（top_p 0.95 / top_k 20）
     },
-    # --- Clef-Flash (clef・atom2 / 2026-11-21 追加) ---------------------------
+    # --- Clef-Flash (clef・skuld / 2026-11-21 追加) ---------------------------
     # **decision モデル（生成しない）**。/v1/chat/completions は仕様上 501 を返すため、
     # Cline の chat 経路では使えない（get_cline_config が decision_only=true を返す）。
     # context は /v1/models の n_ctx (262,144) ではなく **--ubatch-size が実効上限**:
@@ -2582,7 +2582,7 @@ CLINE_MODEL_TABLE = {
     # --- Qwen3-VL-8B-Instruct（qwen3vl・**1 キー 2 環境**・WSL 2026-12-06 / 本機 2026-12-10）---
     # WSL modelctl は Qwen3-VL-8B-Instruct **UD-Q4_K_XL**（エンジン実体は clef と同一の
     # llama.cpp b12180 CUDA ビルドを共用し、port だけ 8095 で独立（VRAM 排他）/
-    # served-model-name は qwen3-vl-8b = atom2 の qwen3-vl-8b-fp8 とは意図的に別名を許容）。
+    # served-model-name は qwen3-vl-8b = skuld の qwen3-vl-8b-fp8 とは意図的に別名を許容）。
     # 本機 urd の compose は **Qwen3-VL-8B-Instruct-FP8**（NVIDIA vLLM コンテナ
     # nvcr.io/nvidia/vllm:26.10-py3・port 8013 / served-model-name は qwen3-vl-8b-fp8）。
     # **両者の推奨値が一致するため 1 エントリにする**（dict キーの重複は片方が黙って
