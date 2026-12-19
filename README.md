@@ -5,6 +5,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 ## 目次
 
 - [目的](#目的)
+- [現行ホスト名とmDNS](#現行ホスト名とmdns)
 - [表示スタイル(ゲージ)](#表示スタイルゲージ)
 - [表示レイアウト(4段構成)](#表示レイアウト4段構成)
 - [調査結果(2026-08-22 実機確認)](#調査結果2026-08-22-実機確認)
@@ -169,6 +170,21 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
     `compose`(dgx-spark / atom2) と `modelctl`(WSL2: 汎用ランチャー `model-ctl.sh`) を切り替える
     (「WSL2 モデル切替バックエンド modelctl」節参照)
 - 仕組み: クライアントからブラウザでアクセス → ビジュアル表示 → 値の更新はAPI経由
+
+## 現行ホスト名とmDNS
+
+2026-12-19 に本機の名称を `Urd` / `urd` に統一し、再起動後も以下を確認済みです。
+
+| 項目 | 現行設定 |
+|---|---|
+| static hostname | `urd` |
+| pretty hostname（表示用コンピュータ名） | `Urd` |
+| `/etc/hosts` | `127.0.1.1 urd` |
+| mDNS | `urd.local`（LAN: `192.168.0.110`） |
+| Avahi | `allow-interfaces=enP7s7` |
+| systemd-resolved | `MulticastDNS=resolve`（Avahiと応答を重複させない） |
+
+WindowsのNetBIOS表示は `URD` になる場合があります。`/api/platform` は `label=Urd`、`hostname=urd` を返し、ダッシュボードのタイトルと見出しも `Urd` / `Urd Monitor` です。
 
 ## 表示スタイル(ゲージ)
 
