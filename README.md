@@ -7461,8 +7461,8 @@ Mistralの現在の設定は `max-context=1048576` で、上の `basaltM5` 行�
 ## 2026-12-21 Strata 0.2.36.1 / NemoChonk Ultra 反映
 
 - 最終ソースは `v0.2.36.1`（コミット `5e99cab09`）。通常エンジンとNemoChonkエンジンはともに `0.1.88`。
-- `~/llm/script/model-ctl.sh` に `stratanemo` / `strataNemo` を追加し、複数Strataサブモードの排他判定・status・モデルID表示を修正した。
-- `api/wsl_modelctl_bridge.sh` のエンジン種別を `strata` に登録し、`api/vllm.py` の `CLINE_MODEL_TABLE` に `stratanemo` を追加した。ctx `1048576`、images `true`、temperature `1.0`、reasoningは `Low / High / Max`。
+- `~/llm/script/model-ctl.sh` に `stratam5` / `strataM5` を追加し、複数Strataサブモードの排他判定・status・モデルID表示を修正した。
+- `api/wsl_modelctl_bridge.sh` のエンジン種別を `strata` に登録し、`api/vllm.py` の `CLINE_MODEL_TABLE` に `stratam5` を追加した。ctx `1048576`、images `true`、temperature `1.0`、reasoningは `Low / High / Max`。
 - `~/llm/LLMBENCHMARK.json` のstrataQ3とbasaltM5を2026-12-21の実測へ更新し、NemoChonk Ultraを新規1行追加して合計10行にした。更新前のJSONは `~/llm/bench/2026-12-21-strata-036-nemochonk/LLMBENCHMARK.before-20261221.json` に保存。
 
 ### 現行のStrata関連モード
@@ -7470,7 +7470,7 @@ Mistralの現在の設定は `max-context=1048576` で、上の `basaltM5` 行�
 | モード | エンジン | ポート | 設定 |
 |---|---|---:|---|
 | `strataq3` | strata | 8080 | Swift 1.5 IQ3_S / ctx 262144 |
-| `stratanemo` | strata | 8080 | NemoChonk Ultra / ctx 1048576 / Vision・DMTP5 |
+| `stratam5` | strata | 8080 | NemoChonk Ultra / ctx 1048576 / Vision・DMTP5 |
 
 ### ベンチ結果（2026-12-21）
 
@@ -7488,9 +7488,9 @@ strataQ3のdecodeは全体中央値で **+10.44%**、paired各ラウンドは `+
 ### 検証記録
 
 - `py_compile`、`bash -n`、`git diff --check` を通過。
-- `bridge list` / `bridge status` で `stratanemo` の `ready=1`・`running=1`・`engine=strata` を確認。
-- `dgx-spark-api.service` を再起動し、`/api/vllm/status` と `/api/vllm/cline?profile=stratanemo` でctx 1M・temperature 1.0・reasoning `Low / High / Max` をHTTP確認。
-- `strataNemo` → `strataQ3` → `strataNemo` の排他切替を実測し、最終的にNemoChonk Ultraへ戻した。
+- `bridge list` / `bridge status` で `stratam5` の `ready=1`・`running=1`・`engine=strata` を確認。
+- `dgx-spark-api.service` を再起動し、`/api/vllm/status` と `/api/vllm/cline?profile=stratam5` でctx 1M・temperature 1.0・reasoning `Low / High / Max` をHTTP確認。
+- `strataM5` → `strataQ3` → `strataM5` の排他切替を実測し、最終的にNemoChonk Ultraへ戻した。
 
 ## Strata 復活: Mistral 5 Nano NemoChonk-Nano-95B-A7B Ultra（strata / 8009・skuld）(2026-12-22)
 

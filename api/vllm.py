@@ -2655,8 +2655,8 @@ CLINE_MODEL_TABLE = {
     # Ultra（Strata 0.2.37-rocm-gfx120x・port 8009・Vision CPU）として復活。
     # compose 版 get_cline_config は /health・Bearer key・reasoning low/high/max・
     # temperature 1.0 を動的/明示取得するため、この表は他機フォールバックのみ。
-    # （stratanemo は WSL modelctl 版・Strata 0.2.36.1 / ctx 1M）
-    "stratanemo": {
+    # （stratam5 は WSL modelctl 版・Strata 0.2.36.1 / ctx 1M）
+    "stratam5": {
         # Strata 0.2.36.1 / NemoChonk-Nano-95B-A7B Ultra（ctx 1M）
         "images": True,
         "context_max": 1048576,
@@ -2926,7 +2926,7 @@ def _cline_config_modelctl(active: dict) -> dict:
     # reasoning_effort は low/high/max のみ受理（none → HTTP 400 "reasoning_effort should be
     # one of ['low', 'high', 'max']"・medium/xhigh も同 400・無効化不可・レシピ checks.py の
     # reasoning_none 検査で実測: 400 期待動作）。
-    if profile in ("mistral5nano", "stratanemo"):
+    if profile in ("mistral5nano", "stratam5"):
         reasoning_options = ["Low", "High", "Max"]
     if profile == "clef":
         decision_only = bool(_clef_models_info(port).get("decisions"))
