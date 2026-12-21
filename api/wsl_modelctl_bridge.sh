@@ -51,7 +51,7 @@ _mc_mode_download() { return 1; }
 _mc_engine_of() {
     case "$1" in
         swift40)                      printf 'tabbyapi' ;;
-        strataq3)                     printf 'strata' ;;
+        strataq3|stratanemo)          printf 'strata' ;;
         clef)                         printf 'llamacpp' ;;   # llama-server（decision 専用・vllm.py の _clef_metrics 経路）
         qwen3vl)                         printf 'llamacpp' ;;   # llama-server（vision chat・vllm.py の _llamacpp_log_metrics 経路）
         basaltfn|basalt27b|basaltq4ml|basaltm5|basaltmuse)  printf 'basalt' ;;   # basalt（/metrics は JSON・vllm.py の _basalt_metrics 経路）
@@ -93,8 +93,10 @@ case "$cmd" in
         fi
         _mc_mode_up "$m" >/dev/null 2>&1 && _mc_emit_row "$m"
     done
-    if [ -n "$strata_rep" ] && [ -n "$(_mc_strata_running)" ]; then
-        _mc_emit_row "$strata_rep"
+    strata_running=$(_mc_strata_running)
+    if [ -n "$strata_running" ]; then
+        [ "$strata_running" = "?" ] && strata_running="$strata_rep"
+        _mc_emit_row "$strata_running"
     fi
     ;;
 

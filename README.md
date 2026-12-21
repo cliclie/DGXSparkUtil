@@ -113,6 +113,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [verdandi 実機プラットフォーム追加 (2026-12-16 / 本機 = Verdandi)](#verdandi-実機プラットフォーム追加-2026-12-16--本機--verdandi)
 - [Mistral 5 Nano（mistral5nano / 8039）追加の反映 (2026-12-19 / 本機 = Urd)](#mistral-5-nanomistral5nano--8039追加の反映-2026-12-19--本機--urd)
 - [2026-12-20 basalt 0.10.0 / Muse Glimmer 1.5 反映](#2026-12-20-basalt-0100--muse-glimmer-15-反映)
+- [2026-12-21 Strata 0.2.36.1 / NemoChonk Ultra 反映](#2026-12-21-strata-0236-1--nemochonk-ultra-反映)
 
 
 
@@ -7455,3 +7456,37 @@ Mistralの現在の設定は `max-context=1048576` で、上の `basaltM5` 行�
 | basaltMuse | 15,184.1 | 1,027.2 | 0.240 | 18.05 |
 
 生データは `~/llm/basalt-kit/bench/2026-12-20-010/`、公開用集計は `~/llm/LLMBENCHMARK.json` に保存しています。Muse Glimmer の画像と tool call は実機確認済みで、動画は FFmpeg ライブラリ欠如のため `off` です。
+
+## 2026-12-21 Strata 0.2.36.1 / NemoChonk Ultra 反映
+
+- 最終ソースは `v0.2.36.1`（コミット `5e99cab09`）。通常エンジンとNemoChonkエンジンはともに `0.1.88`。
+- `~/llm/script/model-ctl.sh` に `stratanemo` / `strataNemo` を追加し、複数Strataサブモードの排他判定・status・モデルID表示を修正した。
+- `api/wsl_modelctl_bridge.sh` のエンジン種別を `strata` に登録し、`api/vllm.py` の `CLINE_MODEL_TABLE` に `stratanemo` を追加した。ctx `1048576`、images `true`、temperature `1.0`、reasoningは `Low / High / Max`。
+- `~/llm/LLMBENCHMARK.json` のstrataQ3とbasaltM5を2026-12-21の実測へ更新し、NemoChonk Ultraを新規1行追加して合計10行にした。更新前のJSONは `~/llm/bench/2026-12-21-strata-036-nemochonk/LLMBENCHMARK.before-20261221.json` に保存。
+
+### 現行のStrata関連モード
+
+| モード | エンジン | ポート | 設定 |
+|---|---|---:|---|
+| `strataq3` | strata | 8080 | Swift 1.5 IQ3_S / ctx 262144 |
+| `stratanemo` | strata | 8080 | NemoChonk Ultra / ctx 1048576 / Vision・DMTP5 |
+
+### ベンチ結果（2026-12-21）
+
+| 対象 | prefill (tok/s) | decode (tok/s) | TTFT (s) | メモリ |
+|---|---:|---:|---:|---:|
+| strataQ3 A（0.2.33 / 0.1.83） | 4,357.60 | 249.62 | 0.805 | 30.32 GB（MiB/1000） |
+| strataQ3 B（0.2.36.1 / 0.1.88） | 4,331.40 | 275.67 | 0.806 | 30.32 GB（MiB/1000） |
+| NemoChonk Ultra（クライアント側） | 9,971.95 | 344.22 | 0.356 | 31.93 GB（MiB/1000） |
+| BasaltM5（サーバー側） | 6,393.59 | 386.35 | 0.560 | 25.16 GiB |
+
+strataQ3のdecodeは全体中央値で **+10.44%**、paired各ラウンドは `+10.25% / +7.98% / +15.35%`。同ベースモデル比較ではBasaltM5のdecodeがNemoChonk Ultraより **+11.11%** で、NemoChonk UltraはprefillとTTFTで有利でした。両者は同じ `mistralai/NemoChonk-Nano-95B-A7B-Preview` 由来ですが、重み・量子化・エンジンが異なるため、同一重みの比較ではありません。
+
+生データと詳細は `~/llm/bench/2026-12-21-strata-036-nemochonk/REPORT.md` と `summary.json`。ctx 1Mは `/health` で確認済みですが、1Mトークンを実際に入力する長文脈ベンチ、長時間stall監視、品質評価は未実施です。
+
+### 検証記録
+
+- `py_compile`、`bash -n`、`git diff --check` を通過。
+- `bridge list` / `bridge status` で `stratanemo` の `ready=1`・`running=1`・`engine=strata` を確認。
+- `dgx-spark-api.service` を再起動し、`/api/vllm/status` と `/api/vllm/cline?profile=stratanemo` でctx 1M・temperature 1.0・reasoning `Low / High / Max` をHTTP確認。
+- `strataNemo` → `strataQ3` → `strataNemo` の排他切替を実測し、最終的にNemoChonk Ultraへ戻した。

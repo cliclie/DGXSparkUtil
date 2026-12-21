@@ -2515,6 +2515,14 @@ CLINE_MODEL_TABLE = {
     # モデル整理で compose から削除した。ただしこの 3 キーは他機（urd / WSL modelctl）の
     # 同名プロファイル用に残っているため、共有の静的フォールバック表からは外さない
     # （qwen38gguf は 2026-11-27 の a3573b4 で他機からも削除済み）。
+    "stratanemo": {
+        # Strata 0.2.36.1 / NemoChonk-Nano-95B-A7B Ultra（ctx 1M）
+        "images": True,
+        "context_max": 1048576,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,
+    },
     "strata": {
         "images": True,  # 動的: /health の images（table はフォールバック）
         "context_max": 131072,  # 動的: /health の max_context（IQ3_XXS 既定 128K）
@@ -2777,7 +2785,7 @@ def _cline_config_modelctl(active: dict) -> dict:
     # reasoning_effort は low/high/max のみ受理（none → HTTP 400 "reasoning_effort should be
     # one of ['low', 'high', 'max']"・medium/xhigh も同 400・無効化不可・レシピ checks.py の
     # reasoning_none 検査で実測: 400 期待動作）。
-    if profile == "mistral5nano":
+    if profile in ("mistral5nano", "stratanemo"):
         reasoning_options = ["Low", "High", "Max"]
     if profile == "clef":
         decision_only = bool(_clef_models_info(port).get("decisions"))
