@@ -225,6 +225,10 @@ _metrics_ts: dict[str, float] = {}
 # hipfire の /metrics はリクエスト単位の値を累計 histogram (sum/count) でしか出さないため、
 # 前回ポーリングとの差分を取る状態を保持する (_hipfire_server_metrics が使う)
 _hipfire_prev: dict = {}
+# Strata の /metrics は JSON（Bearer 必須）。idle 時の直近値表示用キャッシュ
+# （_strata_server_metrics が使う。旧実装 24c36bd の復活・2026-12-22）
+_strata_last_metrics: dict = {}
+_strata_key_cache: dict = {"mtime": None, "key": ""}
 # Hibana の decode 秒は e2e 総和 − ttft 総和 (p50 近似) なので、実 TTFT のばらつきで分母が
 # 縮む窓がある。そこでは直近有効な値を短 TTL で返す (_hibana_metrics が使う)
 _hibana_last: dict = {}
@@ -538,6 +542,128 @@ def _logs_tail(container: str, n: int = 30) -> list[str]:
 def _fmt_elapsed(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600:02d}:{(s % 3600) // 60:02d}:{s % 60:02d}"
+
+
+def _strata_api_key() -> str:
+    """compose/.env の STRATA_API_KEY（Strata の /v1/*・/metrics は Bearer 必須）。
+
+    config.py 側の読込機構は 2026-11-27 に削除されたため、ここで mtime
+    キャッシュ付きで直接読む（2026-12-22 strata 復活）。
+    """
+    try:
+        env_path = COMPOSE_DIR / ".env"
+        mtime = env_path.stat().st_mtime
+    except OSError:
+        return ""
+    if _strata_key_cache["mtime"] == mtime:
+        return _strata_key_cache["key"]
+    key = ""
+    try:
+        for ln in env_path.read_text().splitlines():
+            if ln.startswith("STRATA_API_KEY="):
+                key = ln.split("=", 1)[1].strip().strip('"').strip("'")
+                break
+    except OSError:
+        key = ""
+    _strata_key_cache.update({"mtime": mtime, "key": key})
+    return key
+
+
+def _strata_health_info(port: int) -> dict:
+    """Strata の /health (key 不要) から max_context / images を読む (Cline 設定補完用)。"""
+    txt = _http_get(f"http://localhost:{port}/health", 5)
+    if not txt:
+        return {}
+    out: dict = {}
+    m = re.search(r'"max_context"\s*:\s*(\d+)', txt)
+    if m:
+        out["max_context"] = int(m.group(1))
+    m = re.search(r'"images"\s*:\s*(true|false)', txt)
+    if m:
+        out["images"] = m.group(1) == "true"
+    return out
+
+
+def _strata_server_metrics(port: int) -> dict:
+    """Strata の /metrics (Bearer 必須・JSON。Prometheus 形式ではない) をマッピングする。
+
+    生成中は live の瞬時値、リクエスト直後は完了済みリクエストの実測値を
+    short TTL キャッシュ (5s) で返す。アイドル継続・unloaded 時は 0。
+    - 出力スループット = live.tok_s → requests 直近完了の decode_tok_s
+    - 入力スループット = live.prefill_tok_s_mean → prompt_tokens ÷ (prompt_ms/1000)
+    - E2E = duration_s / TTFT = first_engine_token_s (直近完了リクエスト)
+    - KVCache 使用率 = (prompt+output) ÷ engine.max_context × 100 → idle/unloaded で 0
+    """
+    now = time.time()
+    m = {
+        "requests_running": None,
+        "requests_waiting": None,
+        "kv_cache_usage_pct": None,
+        "e2e_latency_s": None,
+        "ttft_s": None,
+        "prompt_tokens_per_s": None,
+        "generation_tokens_per_s": None,
+    }
+    key = _strata_api_key()
+    headers = ["-H", f"Authorization: Bearer {key}"] if key else None
+    txt = _http_get(f"http://localhost:{port}/metrics", 5, headers)
+    if not txt:
+        return m
+    try:
+        d = json.loads(txt)
+    except ValueError:
+        return m
+    live = d.get("live") or {}
+    engine = d.get("engine") or {}
+    reqs = d.get("requests") or []
+    last: dict = {}
+    for r in reqs:
+        if isinstance(r, dict) and r.get("finish") in ("stop", "length"):
+            last = r
+            break
+    if not last and reqs and isinstance(reqs[0], dict):
+        last = reqs[0]
+    m["requests_running"] = 0 if live.get("state") in (None, "idle", "unloaded") else 1
+    m["requests_waiting"] = live.get("queued")
+    if isinstance(last.get("duration_s"), (int, float)):
+        m["e2e_latency_s"] = last["duration_s"]
+    if isinstance(last.get("first_engine_token_s"), (int, float)):
+        m["ttft_s"] = last["first_engine_token_s"]
+    gen = live.get("tok_s")
+    if not gen:
+        gen = last.get("decode_tok_s")
+    m["generation_tokens_per_s"] = gen
+    pre = live.get("prefill_tok_s_mean")
+    if not pre:
+        pt, pms = last.get("prompt_tokens"), last.get("prompt_ms")
+        if pt and pms:
+            pre = pt / (pms / 1000.0)
+    m["prompt_tokens_per_s"] = pre
+    ctx = engine.get("max_context") or engine.get("context")
+    if ctx and last.get("prompt_tokens") is not None:
+        used = (last.get("prompt_tokens") or 0) + (last.get("output_tokens") or 0)
+        m["kv_cache_usage_pct"] = min(100.0, used / float(ctx) * 100.0)
+    if live.get("state") == "unloaded":
+        m["requests_running"] = 0
+    if not m["requests_running"]:
+        cached = _strata_last_metrics
+        if now - cached.get("ts", 0.0) <= 5.0:
+            for k in ("prompt_tokens_per_s", "generation_tokens_per_s", "kv_cache_usage_pct"):
+                m[k] = cached.get(k)
+        else:
+            m["prompt_tokens_per_s"] = 0.0
+            m["generation_tokens_per_s"] = 0.0
+            m["kv_cache_usage_pct"] = 0.0
+    else:
+        _strata_last_metrics.update(
+            {
+                "ts": now,
+                "prompt_tokens_per_s": m["prompt_tokens_per_s"],
+                "generation_tokens_per_s": m["generation_tokens_per_s"],
+                "kv_cache_usage_pct": m["kv_cache_usage_pct"],
+            }
+        )
+    return m
 
 
 def _hipfire_models_info(port: int) -> dict:
@@ -1701,8 +1827,22 @@ def _active_state(profile: str, info: dict, st: dict) -> dict:
     active["busy"] = bool(active["api_listening"] and not active["health"])
 
     # サーブ中モデル名。30 秒キャッシュで混雑時は前値を維持する
-    # （2026-11-27 のモデル整理で Bearer key 必須の Strata は削除。残存ラインは認証不要）
-    active["model_name"] = _model_name(base, None)
+    # （Strata のみ /v1/* に Bearer key 必須。2026-12-22 strata 復活）
+    models_headers = None
+    if profile == "strata":
+        _key = _strata_api_key()
+        if _key:
+            models_headers = ["-H", f"Authorization: Bearer {_key}"]
+    active["model_name"] = _model_name(base, models_headers)
+
+    # Strata: /metrics は JSON（Bearer 必須・Prometheus 形式ではない）→
+    # live + requests からマッピングする（_strata_server_metrics 参照）
+    if profile == "strata":
+        _reset_token_state()
+        _reset_tabby_state()
+        active["metrics"] = _strata_server_metrics(port)
+        active["logs"] = _logs_tail(info["container"])
+        return active
 
     # hipfire: /metrics は Prometheus 形式 (API key 不要)。瞬时スループットを持たないため
     # 累計 histogram (sum/count) の差分で直近平均を出す (_hipfire_server_metrics 参照)。
@@ -2511,10 +2651,11 @@ CLINE_MODEL_TABLE = {
         "temperature": 0.6,
     },
     # --- Skuld (R9700 / VRAM 32GB) 用 -----------------
-    # skuld の strata / qwen38radiance / qwen38sglangrocm / qwen38gguf は 2026-11-27 の
-    # モデル整理で compose から削除した。ただしこの 3 キーは他機（urd / WSL modelctl）の
-    # 同名プロファイル用に残っているため、共有の静的フォールバック表からは外さない
-    # （qwen38gguf は 2026-11-27 の a3573b4 で他機からも削除済み）。
+    # skuld の strata は 2026-12-22 に Mistral 5 Nano NemoChonk-Nano-95B-A7B
+    # Ultra（Strata 0.2.37-rocm-gfx120x・port 8009・Vision CPU）として復活。
+    # compose 版 get_cline_config は /health・Bearer key・reasoning low/high/max・
+    # temperature 1.0 を動的/明示取得するため、この表は他機フォールバックのみ。
+    # （stratanemo は WSL modelctl 版・Strata 0.2.36.1 / ctx 1M）
     "stratanemo": {
         # Strata 0.2.36.1 / NemoChonk-Nano-95B-A7B Ultra（ctx 1M）
         "images": True,
@@ -2525,7 +2666,7 @@ CLINE_MODEL_TABLE = {
     },
     "strata": {
         "images": True,  # 動的: /health の images（table はフォールバック）
-        "context_max": 131072,  # 動的: /health の max_context（IQ3_XXS 既定 128K）
+        "context_max": 131072,  # 動的: /health の max_context（CONTEXT 既定 128K）
         "max_output_recommended": 8192,
         "max_output_max": 32768,
         "temperature": 0.6,
@@ -2844,10 +2985,12 @@ def get_cline_config(profile: str | None = None) -> dict:
     model_id = active.get("model_name") or profile
     hostname = socket.gethostname()
 
-    # 残存ライン（hipfire / qwen3vl / clef）は base path が v1 で API key 不要
-    # （2026-11-27 のモデル整理で Magnitude（inference/v1 + API key）と Strata（Bearer key）は削除）
+    # 残存ライン（hipfire / qwen3vl / clef）は base path が v1 で API key 不要。
+    # Strata のみ /v1/* に Bearer 必須（compose/.env の STRATA_API_KEY を返す）
     base_url = f"http://{hostname}.local:{port}/v1/"
     api_key = "認証なし(任意の値でOK)"
+    if profile == "strata":
+        api_key = _strata_api_key() or api_key
 
     # 動的: コンテキストウィンドウ(推奨)
     ctx = _command_flag_value(service, ["--max-model-len", "--context-length", "--ctx-size"])
@@ -2918,6 +3061,18 @@ def get_cline_config(profile: str | None = None) -> dict:
                 context_recommended = int(ub)
                 context_max = int(ub)
         # 生成しないので reasoning 指定は存在しない（出力トークンは table の 0）
+    if profile == "strata":
+        # Strata（skuld・NemoChonk Ultra）: compose の command が無く環境変数
+        # 設定 → /health から動的取得。reasoning_effort は low/high/max のみ
+        # （none/medium/xhigh は 400）。temperature は generation_config の 1.0。
+        hi = _strata_health_info(port)
+        if hi.get("max_context"):
+            context_recommended = hi["max_context"]
+            context_max = hi["max_context"]
+        if "images" in hi:
+            images = hi["images"]
+        reasoning_options = ["Low", "High", "Max"]
+        temperature = 1.0
     if profile == "mistral5nano":
         # Mistral 5 Nano: reasoning_effort は low/high/max のみ受理（none/medium/xhigh → 400・無効化不可）
         reasoning_options = ["Low", "High", "Max"]

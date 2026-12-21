@@ -114,6 +114,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [Mistral 5 Nano（mistral5nano / 8039）追加の反映 (2026-12-19 / 本機 = Urd)](#mistral-5-nanomistral5nano--8039追加の反映-2026-12-19--本機--urd)
 - [2026-12-20 basalt 0.10.0 / Muse Glimmer 1.5 反映](#2026-12-20-basalt-0100--muse-glimmer-15-反映)
 - [2026-12-21 Strata 0.2.36.1 / NemoChonk Ultra 反映](#2026-12-21-strata-0236-1--nemochonk-ultra-反映)
+- [Strata 復活: Mistral 5 Nano NemoChonk-Nano-95B-A7B Ultra（strata / 8009・skuld）(2026-12-22)](#strata-復活-mistral-5-nano-nemochonk-nano-95b-a7b-ultrastrata--8009skuld2026-12-22)
 
 
 
@@ -7490,3 +7491,25 @@ strataQ3のdecodeは全体中央値で **+10.44%**、paired各ラウンドは `+
 - `bridge list` / `bridge status` で `stratanemo` の `ready=1`・`running=1`・`engine=strata` を確認。
 - `dgx-spark-api.service` を再起動し、`/api/vllm/status` と `/api/vllm/cline?profile=stratanemo` でctx 1M・temperature 1.0・reasoning `Low / High / Max` をHTTP確認。
 - `strataNemo` → `strataQ3` → `strataNemo` の排他切替を実測し、最終的にNemoChonk Ultraへ戻した。
+
+## Strata 復活: Mistral 5 Nano NemoChonk-Nano-95B-A7B Ultra（strata / 8009・skuld）(2026-12-22)
+
+2026-11-27 のモデル整理で削除した skuld の Strata ラインを、**Mistral 5 Nano
+NemoChonk-Nano-95B-A7B Ultra**（Strata 0.2.37-rocm-gfx120x・engine 0.1.88 HIP・
+port 8009）として復活させた。compose は動的パース（`_load_profiles`）のため
+プロファイル一覧への追加は自動。対応として `api/vllm.py` に以下を復活/追加した:
+
+- `_strata_api_key()`: `COMPOSE_DIR/.env` の `STRATA_API_KEY` を mtime キャッシュ付きで読む
+  （config.py 側の読込機構は復活させていない）
+- `_active_state`: strata のみ `/v1/models` に Bearer を付け、`_strata_server_metrics`
+  （/metrics は JSON・Bearer 必須）で早期 return。idle 時の直近値 5 秒キャッシュ付き
+- `get_cline_config`: strata のみ `/health` から context/images を動的取得、
+  api_key に `STRATA_API_KEY` を返し、reasoning は Low/High/Max・temperature 1.0
+- `CLINE_MODEL_TABLE["strata"]`: skuld 復活の注記に更新（値は他機フォールバック）
+
+実測（2026-12-22・`~/LLM/logs/bench/strata.json`）: decode 57.36 T/s・
+prefill 969.29 T/s・TTFT 0.75s・コンテナメモリ 24.26 GiB。DMTP-5（DRAFTING=mtp）
+対測は decode 35.25 T/s・draft_n=0 で不採用に戻した。Vision は CPU 側
+（`VISION=cpu`・1.62 GiB RAM）で画像認識を確認済み。`get_status()` /
+`get_cline_config('strata')` を実機で検証済み（model_id=nemochonk-ultra・
+context 131072・supports_images=true）。

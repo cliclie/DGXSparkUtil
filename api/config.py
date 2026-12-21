@@ -294,8 +294,8 @@ def info() -> dict:
     }
 
 
-# ---------------------------------------------------------------- 削除したライン (2026-11-27)
-# skuld の Magnitude (magn) / Strata (strata) ラインは 2026-11-27 のモデル整理で削除した。
-# 稼働ラインは hipfire / qwen3vl / clef の 3 つ (+ RAG embedding) で、いずれも API key を
-# 使わないため compose/.env を読む機構 (旧 _read_compose_env / MAGN_* / STRATA_API_KEY) は
-# 不要になった。再導入する場合は git タグ pre-model-cleanup-20261127 を参照すること。
+# ---------------------------------------------------------------- 削除したライン (2026-11-27) / strata 復活 (2026-12-22)
+# skuld の Magnitude (magn) ラインは 2026-11-27 のモデル整理で削除した。
+# Strata (strata) は 2026-12-22 に Mistral 5 Nano NemoChonk-Nano-95B-A7B Ultra
+# として復活したが、API key は vllm.py 側で compose/.env を直接読む
+# （_strata_api_key）ため、ここに STRATA_API_KEY を復活させる必要はない。
