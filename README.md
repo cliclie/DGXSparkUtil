@@ -7513,3 +7513,12 @@ prefill 969.29 T/s・TTFT 0.75s・コンテナメモリ 24.26 GiB。DMTP-5（DRA
 （`VISION=cpu`・1.62 GiB RAM）で画像認識を確認済み。`get_status()` /
 `get_cline_config('strata')` を実機で検証済み（model_id=nemochonk-ultra・
 context 131072・supports_images=true）。
+
+## 2026-12-26: Hibana 0.5.0 / mistral5hibana の追加
+
+- `api/vllm.py` の `CLINE_MODEL_TABLE` に `mistral5hibana`（NemoChonk・port 8040）を追加。`context_max=262144`、`images=true`、`max_output_recommended=8192`、`temperature=1.0`。
+- Hibana 0.5.0 の NemoChonk が受理する reasoning effort は `none/minimal/low/medium/high/xhigh/max`。model settings の値は `low/high/max` で、`none` は `low` にフォールバックする。
+- `flashnexthibana` は 0.5.0 の short Japanese で `low` / `high` が長文化する場合があるため、`medium` を推奨。`none` / `enable_thinking=false` も j18 で正常応答を確認。`reasoning_effort_options` に `Max` を追加。
+- `_hibana_metrics()` の末尾の `return m` 欠落を修正。0.5.0 の実 metrics を offline で解析し、running / TTFT / prefill / decode の mapping を検証済み。
+- `api/thermal_guard.sh` の対象に `hibana-nemochonk` を追加。
+- 2026-12-26 09:31 に `dgx-spark-api` と `thermal-guard` を手動再起動済み。`/api/vllm/cline?profile=mistral5hibana` の context/images/reasoning options、`/api/vllm/status` の Hibana metrics、`/api/thermal` を実機確認済み。

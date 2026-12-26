@@ -1218,6 +1218,9 @@ def _hibana_metrics(pm: dict, base: str = "") -> dict:
             _prev_metrics["generation_hb"] = pm.get("hibana_decode_tokens", _prev_metrics["generation_hb"])
         m["prompt_tokens_per_s"] = pre
         m["generation_tokens_per_s"] = dec
+    return m
+
+
 def _infernix_metrics(pm: dict, base: str = "", profile: str = "") -> dict:
     """Infernix GB10 フォークの /metrics を vLLM と同じ構造にマッピングする（2026-12-11 追加）。
 
@@ -2643,6 +2646,16 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 1.0,  # 公式推奨
     },
+    # Hibana 0.5.0（2026-12-26 追加・mistral5hibana / 8040）
+    # NemoChonk は Hibana 側で 262,144 tokens まで served。vision は
+    # HIBANA_VISION=1 で有効化し、実機の画像スモークで確認済み。
+    "mistral5hibana": {
+        "images": True,
+        "context_max": 262144,
+        "max_output_recommended": 8192,
+        "max_output_max": 32768,
+        "temperature": 1.0,
+    },
     "mimo_flash": {
         "images": False,  # テキスト専用（Vision/Audio なし）
         "context_max": 262144,  # KV cache_size（1M Q8 は MemAvailable 不足のため 262K）
@@ -2758,18 +2771,12 @@ CLINE_MODEL_TABLE = {
         "temperature": 0.7,
     },
     "flashnexthibana": {
-        # Hibana の Flash-Next は vision tower を読み込まない（/get_server_info の
-        # vision: false を実測）。thinking は常時 on で reasoning_content に分離される
-        # 最大出力トークン（2026-11-25 実測）: 出力単独の固定上限は無く、
-        # hibana/engine/executor.py:275 が `prompt + max_tokens > max_context` を弾くので
-        # **上限 = 262,144 - prompt_tokens**。最小プロンプト（54 tok）で max_tokens
-        # 262,090 受理 / 262,091 で 400 "prompt plus output budget exceeds context limit
-        # 262144" を実測。262,144 は config.json の max_position_embeddings（native）で
-        # launch/settings.py:221 の DEFAULT_CONTEXT が上限（YaRN 不可）。KV プール
-        # 1,157,096 tok（FP8）は 262,144 より大きく非律速。
-        # max_output_max 32768 は**実用上限**（技術的上限 262,090 の 1/8）。max_tokens は
-        # 思考 + 本文の合計で、2048 は 17/20・8192 で 20/20（compose/ja20_gate.py 実測）
-        # なので recommended は 8192 が下限。
+        # Hibana 0.5.0 の Flash-Next は vision:false。thinking は reasoning_content に分離。
+        # 最大出力は prompt + max_tokens <= max_context（262144）。0.1.0 時の境界実測は
+        # 54 tok prompt で 262090 受理 / 262091 で 400（過去記録）。max_output_max 32768 は実用上限。
+        # 0.5.0 の Japanese short: low/high が長文化する場合があるため Medium を推奨。
+        # ja20: low 17/20（j18 length）、medium 19/20（j09 のみ・length 0）、
+        # none / enable_thinking=false は j18 PASS。recommended は 8192。
         "images": False,
         "context_max": 262144,
         "max_output_recommended": 8192,
@@ -3076,6 +3083,13 @@ def get_cline_config(profile: str | None = None) -> dict:
     if profile == "mistral5nano":
         # Mistral 5 Nano: reasoning_effort は low/high/max のみ受理（none/medium/xhigh → 400・無効化不可）
         reasoning_options = ["Low", "High", "Max"]
+    if profile == "mistral5hibana":
+        # Hibana 0.5.0: none/minimal/low/medium/high/xhigh/max を受理。
+        # NemoChonk の model settings は low/high/max（none は low にフォールバック）
+        reasoning_options = ["None", "Minimal", "Low", "Medium", "High", "XHigh", "Max"]
+    if profile == "flashnexthibana":
+        # Hibana 0.5.0 も max を受理。Japanese の短文では Medium を推奨
+        reasoning_options = ["None", "Low", "Medium", "High", "XHigh", "Max"]
     max_output_recommended = table.get("max_output_recommended", 8192)
     max_output_max = table.get("max_output_max", 32768)
     if temperature is None:
