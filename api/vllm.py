@@ -465,7 +465,11 @@ def _engine_kind(base: str) -> tuple[str, str]:
         _metrics_ts[base] = time.time()
     pm = _parse_vllm_metrics(text) if text else {}
     kind = None
-    if any(k.startswith("vllm:") for k in pm):
+    # InferNix は vLLM 互換の vllm: 系列も公開するため、ネイティブの
+    # infernix_ を先に判定する (2026-12-29)。
+    if any(k.startswith("infernix_") for k in pm):
+        kind = "infernix"
+    elif any(k.startswith("vllm:") for k in pm):
         kind = "vllm"
     elif any(k.startswith("sglang:") for k in pm):
         kind = "sglang"
@@ -475,8 +479,6 @@ def _engine_kind(base: str) -> tuple[str, str]:
         kind = "tensorfold"
     elif any(k.startswith("hibana_") for k in pm):
         kind = "hibana"
-    elif any(k.startswith("infernix_") for k in pm):
-        kind = "infernix"
     elif c["last"]:
         # 混雑で /metrics が空 (TabbyAPI は平常時も 404 で空)。種別が既知なら
         # serviceinfo / /v1/models を叩かずに前回種別を返す (10 秒後に再試行)

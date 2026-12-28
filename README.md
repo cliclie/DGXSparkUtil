@@ -115,6 +115,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [2026-12-20 basalt 0.10.0 / Muse Glimmer 1.5 反映](#2026-12-20-basalt-0100--muse-glimmer-15-反映)
 - [2026-12-21 Strata 0.2.36.1 / NemoChonk Ultra 反映](#2026-12-21-strata-0236-1--nemochonk-ultra-反映)
 - [Strata 復活: Mistral 5 Nano NemoChonk-Nano-95B-A7B Ultra（strata / 8009・skuld）(2026-12-22)](#strata-復活-mistral-5-nano-nemochonk-nano-95b-a7b-ultrastrata--8009skuld2026-12-22)
+- [2026-12-29 InferNix の prefill/decode 監視修正](#2026-12-29-infernix-の-prefilldecode-監視修正)
 
 
 
@@ -7522,3 +7523,15 @@ context 131072・supports_images=true）。
 - `_hibana_metrics()` の末尾の `return m` 欠落を修正。0.5.0 の実 metrics を offline で解析し、running / TTFT / prefill / decode の mapping を検証済み。
 - `api/thermal_guard.sh` の対象に `hibana-nemochonk` を追加。
 - 2026-12-26 09:31 に `dgx-spark-api` と `thermal-guard` を手動再起動済み。`/api/vllm/cline?profile=mistral5hibana` の context/images/reasoning options、`/api/vllm/status` の Hibana metrics、`/api/thermal` を実機確認済み。
+
+## 2026-12-29 InferNix の prefill/decode 監視修正
+
+- `qwen38flashnextinfernix` の `/metrics` は、ネイティブの `infernix_` 系列に加えて
+  vLLM 互換の `vllm:` 系列も公開する。`_engine_kind()` が `vllm:` を先に判定していたため、
+  InferNix が vLLM と誤認され、prefill/decode が取得できていなかった。
+- `_engine_kind()` で `infernix_` を `vllm:` より先に判定するよう修正した。
+  `_infernix_metrics()` の系列マッピングとカウンタ差分計算は変更していない。
+- 検証: 実機の混合メトリクスで `infernix` と判定し、純粋な vLLM の判定も維持した。
+  合成カウンタでは prefill 100 tok/s・decode 150 tok/s を確認した。
+- 監視 API を再起動し、`/api/vllm/status` に prefill/decode と KV/TTFT/E2E が返ることを確認した。
+  モデルは停止・再起動せず、稼働中の非ゼロ値は推論リクエストを送らず未測定である。
