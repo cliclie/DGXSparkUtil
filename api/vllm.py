@@ -381,11 +381,15 @@ def _http_get(url: str, timeout: float = 5, headers: list[str] | None = None) ->
         return ""
 
 
-def _http_ok(url: str, timeout: float = 5) -> bool:
+def _http_ok(url: str, timeout: float = 5, headers: list[str] | None = None) -> bool:
     """HTTP 200 系を返すかで健全性を判定する(本文は空でも可)。"""
+    cmd = ["curl", "--silent", "--output", "/dev/null", "--max-time", str(timeout)]
+    if headers:
+        cmd += headers
+    cmd.append(url)
     try:
         r = subprocess.run(
-            ["curl", "--silent", "--output", "/dev/null", "--max-time", str(timeout), url],
+            cmd,
             capture_output=True,
             text=True,
             timeout=timeout + 2,
@@ -1519,7 +1523,40 @@ def _strata_metrics(base: str, log_text: str) -> dict:
     return m
 
 
-def _basalt_metrics(base: str) -> dict:
+BASALT_API_KEY_FILE = COMPOSE_DIR.parent / "cache" / "basalt" / "basalt_api_key"
+
+
+def _basalt_api_key() -> str:
+    """BasaltのGit管理外キーファイルを読み込む。"""
+    try:
+        return BASALT_API_KEY_FILE.read_text().splitlines()[0].strip()
+    except (OSError, IndexError):
+        return ""
+
+
+def _basalt_headers(profile: str) -> list[str] | None:
+    if profile != "basaltm5":
+        return None
+    # Composeが --api-key-file を指定している場合だけ認証する。
+    block = _service_command_lines("basalt_nemochonk") or []
+    if not any("--api-key-file" in line for line in block):
+        return None
+    key = _basalt_api_key()
+    return ["-H", f"Authorization: Bearer {key}"] if key else None
+
+
+def _basalt_health_ready(base: str, headers: list[str] | None = None) -> bool:
+    """Basaltの読み込み完了を/healthのJSONで確認する。"""
+    raw = _http_get(f"{base}/health", timeout=1.2, headers=headers)
+    if not raw:
+        return False
+    try:
+        return json.loads(raw).get("loaded") is True
+    except ValueError:
+        return False
+
+
+def _basalt_metrics(base: str, headers: list[str] | None = None) -> dict:
     """basalt のメトリクス: /metrics (JSON) を vLLM と同じ構造にマップする。
 
     basalt の /metrics は Prometheus ではなく JSON を返す (2026-11-28 実測):
@@ -1539,7 +1576,7 @@ def _basalt_metrics(base: str) -> dict:
     KV キャッシュ使用率は公開されていないので、代わりに expert cache hit 率を
     代替指標として出す (Strata の expert_cache_hit_pct と同じ扱い)。
     """
-    raw = _http_get(f"{base}/metrics", timeout=5)
+    raw = _http_get(f"{base}/metrics", timeout=5, headers=headers)
     try:
         d = json.loads(raw) if raw else {}
     except ValueError:
@@ -1648,7 +1685,7 @@ def _modelctl_metrics(profile: str, info: dict, base: str) -> dict:
     if engine == "basalt":
         _reset_token_state()
         _reset_tabby_state()
-        return _basalt_metrics(base)
+        return _basalt_metrics(base, _modelctl_headers(profile))
     if engine == "llamacpp":
         _reset_token_state()
         _reset_tabby_state()
@@ -1740,9 +1777,12 @@ def _get_status_modelctl() -> dict:
         hdrs = _modelctl_headers(running_profile)
         # TabbyAPI は /health が無く /v1/models が応答 (model-ctl.sh の待機判定と同じ)。
         # 長文推論中は両方が塞がるので TCP 接続だけで「混雑中 (busy)」を区別する
-        active["health"] = _http_ok(f"{base}/health", timeout=1.2) or bool(
-            _model_name(base, hdrs)
-        )
+        if running_profile == "basaltm5":
+            active["health"] = _basalt_health_ready(base, hdrs)
+        else:
+            active["health"] = _http_ok(
+                f"{base}/health", timeout=1.2, headers=hdrs
+            ) or bool(_model_name(base, hdrs))
         active["api_listening"] = True if active["health"] else _tcp_open(port)
         active["busy"] = bool(active["api_listening"] and not active["health"])
         # モデル名は 30 秒キャッシュ (混雑時は前値を維持して表示を止めない)
@@ -1801,7 +1841,12 @@ def _switching_info() -> dict | None:
     info = _load_profiles().get(_job["profile"])
     ready = False
     if info and info.get("port"):
-        ready = _http_ok(f"http://localhost:{info['port']}/health", timeout=3)
+        if _job["profile"] == "basaltm5":
+            ready = _basalt_health_ready(
+                f"http://localhost:{info['port']}", _basalt_headers(_job["profile"])
+            )
+        else:
+            ready = _http_ok(f"http://localhost:{info['port']}/health", timeout=3)
     return {"kind": _job["kind"], "profile": _job["profile"], "ready": ready}
 
 
@@ -1827,7 +1872,10 @@ def _active_state(profile: str, info: dict, st: dict) -> dict:
     # API 健全性 (vLLM の /health は本文空・HTTP 200 が正常)
     # 長文推論中は ExLlamaV3 の HTTP ワーカーが塞がり /health が 3 秒で返らない。
     # TCP 接続だけを見て「プロセスは生きている＝混雑中 (busy)」を区別する。
-    active["health"] = _http_ok(f"{base}/health", timeout=1.2)
+    if profile == "basaltm5":
+        active["health"] = _basalt_health_ready(base, _basalt_headers(profile))
+    else:
+        active["health"] = _http_ok(f"{base}/health", timeout=1.2)
     active["api_listening"] = True if active["health"] else _tcp_open(port)
     active["busy"] = bool(active["api_listening"] and not active["health"])
 
@@ -1838,6 +1886,8 @@ def _active_state(profile: str, info: dict, st: dict) -> dict:
         _key = _strata_api_key()
         if _key:
             models_headers = ["-H", f"Authorization: Bearer {_key}"]
+    elif profile == "basaltm5":
+        models_headers = _basalt_headers(profile)
     active["model_name"] = _model_name(base, models_headers)
 
     # Strata: /metrics は JSON（Bearer 必須・Prometheus 形式ではない）→
@@ -1857,6 +1907,15 @@ def _active_state(profile: str, info: dict, st: dict) -> dict:
         _reset_token_state()
         _reset_tabby_state()
         active["metrics"] = _hipfire_server_metrics(port)
+        active["logs"] = _logs_tail(info["container"])
+        return active
+
+    # BasaltはJSON形式の /metrics を返す。Compose経路でも既存のmodelctl用
+    # パーサーを再利用し、Composeの認証設定がある場合だけAPIキーを付与する。
+    if profile == "basaltm5":
+        _reset_token_state()
+        _reset_tabby_state()
+        active["metrics"] = _basalt_metrics(base, _basalt_headers(profile))
         active["logs"] = _logs_tail(info["container"])
         return active
 
@@ -2374,6 +2433,23 @@ def get_params(profile: str) -> dict:
         ]
         return {"profile": profile, "service": profile, "params": params}
     service = profiles[profile]["service"]
+    if service == "basalt_nemochonk":
+        config_path = COMPOSE_DIR / "basalt-mistral5" / "basalt_config.json"
+        try:
+            config = json.loads(config_path.read_text())
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"Basalt設定を読み込めません: {config_path}") from exc
+        params = []
+        for model in config.get("models", []):
+            for key in ("model", "alias", "gpu", "max-context", "max-running", "spec", "kv", "vision"):
+                if key in model:
+                    params.append({"flag": key, "value": str(model[key]), "editable": False})
+        for key in ("port", "health-loading", "totals-file"):
+            if key in config.get("server", {}):
+                params.append({"flag": key, "value": str(config["server"][key]), "editable": False})
+        if _basalt_headers(profile):
+            params.append({"flag": "api-key-file", "value": "/data/basalt_api_key", "editable": False})
+        return {"profile": profile, "service": service, "params": params}
     block = _service_command_lines(service)
     if block is None:
         raise ValueError(f"compose にサービス {service} の command が見つかりません")
@@ -2499,6 +2575,8 @@ def edit_params(profile: str, updates: dict[str, str]) -> dict:
     if profile not in profiles:
         raise ValueError(f"不明なプロファイル: {profile}")
     service = profiles[profile]["service"]
+    if service == "basalt_nemochonk":
+        raise ValueError("basaltm5はbasalt_config.jsonを直接編集してください（APIからの編集は表示のみ）")
 
     for flag, value in updates.items():
         if flag not in EDITABLE_FLAGS:
@@ -2823,7 +2901,7 @@ CLINE_MODEL_TABLE = {
         "max_output_max": 32768,
         "temperature": 0.7,
     },
-    # --- basalt（Verdandi modelctl）---
+    # --- basalt（Verdandi modelctl / Urd compose）---
     # 各モードは独立プロセス。port / context / sampling は起動設定の正本を優先し、
     # この表はサーバー停止時のための静的フォールバックとして維持する。
     # 画像対応と model id は稼働時の API から動的に取得する。
@@ -2850,7 +2928,7 @@ CLINE_MODEL_TABLE = {
     },
     "basaltm5": {
         # Basalt 0.10.0 以上が必要な自己完結型 MXFP4 pack。
-        # LAN公開は Ubuntu実機の UFW で 192.168.0.0/24 から 8098/tcp を許可。
+        # Verdandiは8098、Urd composeは8041。UrdはAPIキーなし。Composeが --api-key-file を指定する場合のみ認証する。
         "images": True,
         "context_max": 1048576,
         "max_output_recommended": 8192,
@@ -3000,9 +3078,13 @@ def get_cline_config(profile: str | None = None) -> dict:
     api_key = "認証なし(任意の値でOK)"
     if profile == "strata":
         api_key = _strata_api_key() or api_key
+    elif profile == "basaltm5" and _basalt_headers(profile):
+        api_key = _basalt_api_key() or api_key
 
     # 動的: コンテキストウィンドウ(推奨)
-    ctx = _command_flag_value(service, ["--max-model-len", "--context-length", "--ctx-size"])
+    ctx = _command_flag_value(
+        service, ["--max-model-len", "--context-length", "--ctx-size", "--max-context"]
+    )
     context_recommended = None
     if ctx:
         try:
@@ -3082,6 +3164,10 @@ def get_cline_config(profile: str | None = None) -> dict:
             images = hi["images"]
         reasoning_options = ["Low", "High", "Max"]
         temperature = 1.0
+    if profile == "basaltm5":
+        # BasaltのMistral 5 Nano packはthinkingを常に先に行い、
+        # reasoning_effortはlow/high/maxを指定する。
+        reasoning_options = ["Low", "High", "Max"]
     if profile == "mistral5nano":
         # Mistral 5 Nano: reasoning_effort は low/high/max のみ受理（none/medium/xhigh → 400・無効化不可）
         reasoning_options = ["Low", "High", "Max"]

@@ -116,6 +116,7 @@ DGX Spark のモニタリングとdocker内のvLLMの切替を行う
 - [2026-12-21 Strata 0.2.36.1 / NemoChonk Ultra 反映](#2026-12-21-strata-0236-1--nemochonk-ultra-反映)
 - [Strata 復活: Mistral 5 Nano NemoChonk-Nano-95B-A7B Ultra（strata / 8009・skuld）(2026-12-22)](#strata-復活-mistral-5-nano-nemochonk-nano-95b-a7b-ultrastrata--8009skuld2026-12-22)
 - [2026-12-29 InferNix の prefill/decode 監視修正](#2026-12-29-infernix-の-prefilldecode-監視修正)
+- [2026-12-31 Basalt 0.12.0 / Mistral 5 Nano（basaltm5・Urd・8041）追加](#2026-12-31-basalt-012--mistral-5-nanobasaltm5urd8041-追加)
 
 
 
@@ -615,6 +616,7 @@ GPU は **NVIDIA GB10** であり、CPU(Grace)とGPU(Blackwell)が **128GB の�
 | 直近ログ | `docker logs --tail` (Magnitude は `journalctl --user -u magn-headless.service`、modelctl は `logs/ctl-*.log` 等のログファイル末尾) |
 | ホストへの影響(統合メモリ・GPU負荷) | ホストメトリクス(調査結果参照) |
 
+- Urd composeのBasaltも、modelctlと同じJSONパーサー `_basalt_metrics()` を使用する。Composeが `--api-key-file`を指定する場合のみ認証ヘッダーを付与する。
 - llama.cpp は `--metrics` 指定時に `/metrics` (実行/待機・スループット) + `/slots` (KVキャッシュ使用率) を利用。
   `--metrics` 未有効時は `/slots` のみで基本状態を取得。E2E/TTFT は v0.5.0 では未公開(実装メモ 2026-10-04 参照)
 - TabbyAPI は `/metrics` が無いが、docker logs のリクエスト毎統計から実行/待機・KVCache(推定)・
@@ -7535,3 +7537,15 @@ context 131072・supports_images=true）。
   合成カウンタでは prefill 100 tok/s・decode 150 tok/s を確認した。
 - 監視 API を再起動し、`/api/vllm/status` に prefill/decode と KV/TTFT/E2E が返ることを確認した。
   モデルは停止・再起動せず、稼働中の非ゼロ値は推論リクエストを送らず未測定である。
+
+## 2026-12-31 Basalt 0.12.0 / Mistral 5 Nano（basaltm5・Urd・8041）追加
+
+- `llm/compose/docker-compose.yml`に `basalt_nemochonk`（profile `basaltm5`、container `basalt-nemochonk`、port 8041）を追加。Basalt v0.12.0の公式Dockerfileを `BASALT_MODELS=mistral5`でビルドする。
+- 重みは `jesdga/Mistral-5-Nano-Basalt`の`Mistral-5-Nano-Preview-MXFP4.basalt`（rev 3a568342、55.15 GiB、SHA-256検証）。`max-context=1048576`、`max-running=1`、`spec=4`、`kv=fp8`、`vision=dynamic`。
+- `api/vllm.py`の `_basalt_metrics()`に認証ヘッダー対応を追加し、Compose経路の `basaltm5`でもJSONメトリクスを取得できるようにした。既存のVerdandi modelctl経路も維持する。
+- `basaltm5`の既存 `CLINE_MODEL_TABLE`を再利用し、Cline設定のcontext、images、reasoning effort（low/high/max）を反映。Composeが `--api-key-file`を指定する場合のみ、`/health`、`/v1/models`、`/metrics`、切替中のready判定に認証ヘッダーを渡す。
+- `api/thermal_guard.sh`の対象コンテナに `basalt-nemochonk`を追加。
+- `get_params()`は `basalt_config.json`のcontext/KV/MTP/visionを表示のみで返し、APIからのパラメータ編集は拒否する。Docker内部DNSが使えない環境では `--network=host`でビルドする。
+- UrdはAPIキーなし（LAN無認証）。Composeから `--api-key-file`とキーマウントを削除し、`basalt-mistral5/setup.sh`もキーを生成しない。許可されたLANから誰でも利用できる点に注意する。
+- 静的検証、公式`config check`、`docker doctor`、イメージビルド、pack取得、起動スモークは実施済み。custom vLLM（8039）とHibana（8040）との同日A/Bも完了し、Basaltはdecode 67.15 T/s・prefill 4,328.21 T/s・TTFT 0.25 s・メモリ68.28 GB、ja20 19/20・tool call/needle PASSを `LLMBENCHMARK.json`へ反映済み。
+- APIはsystemdの `Restart=always`で再起動し、無認証の`/api/vllm/status`、`/api/vllm/cline`、`/api/vllm/params`の実機検証PASS。`thermal-guard`はsudoパスワード不要のため再起動未実施（Urdはgroupsモードでコンテナリスト未使用）。次回sudoで再起動する。
